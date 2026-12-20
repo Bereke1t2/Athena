@@ -9,15 +9,21 @@ import '../../../../core/theme/app_theme.dart';
 import '../../domain/citation_graph.dart';
 
 final paperCitationGraphProvider =
-    FutureProvider.family<CitationGraph, ({String id, int depth})>((ref, arg) async {
-  final graph = await ref.watch(paperRepositoryProvider).getCitationGraph(arg.id, depth: arg.depth);
+    FutureProvider.family<CitationGraph, ({String id, int depth})>(
+        (ref, arg) async {
+  final graph = await ref
+      .watch(paperRepositoryProvider)
+      .getCitationGraph(arg.id, depth: arg.depth);
   if (graph.nodes.length <= 1) {
     try {
-      final related = await ref.watch(paperRepositoryProvider).getRelated(arg.id, limit: 12);
+      final related = await ref
+          .watch(paperRepositoryProvider)
+          .getRelated(arg.id, limit: 12);
       if (related.isNotEmpty) {
         final seedNode = graph.nodes.isNotEmpty
             ? graph.nodes.first
-            : CitationGraphNode(id: arg.id, title: 'Seed Research', isSeed: true);
+            : CitationGraphNode(
+                id: arg.id, title: 'Seed Research', isSeed: true);
         final nodes = <CitationGraphNode>[seedNode];
         final edges = <CitationGraphEdge>[];
         for (final p in related) {
@@ -58,18 +64,20 @@ class CitationGraphExplorerCard extends ConsumerStatefulWidget {
   final String paperId;
 
   @override
-  ConsumerState<CitationGraphExplorerCard> createState() => _CitationGraphExplorerCardState();
+  ConsumerState<CitationGraphExplorerCard> createState() =>
+      _CitationGraphExplorerCardState();
 }
 
-class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplorerCard> {
+class _CitationGraphExplorerCardState
+    extends ConsumerState<CitationGraphExplorerCard> {
   int _depth = 1;
   bool _isExpanded = false;
   bool _isVisualView = true;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final async = ref.watch(paperCitationGraphProvider((id: widget.paperId, depth: _depth)));
+    final async = ref
+        .watch(paperCitationGraphProvider((id: widget.paperId, depth: _depth)));
 
     return Card(
       margin: EdgeInsets.zero,
@@ -83,33 +91,45 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
               borderRadius: BorderRadius.circular(8),
               child: Row(
                 children: [
-                  Icon(Icons.hub_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+                  Icon(Icons.hub_rounded,
+                      size: 18, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Citation Network Graph',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   const SizedBox(width: 8),
                   async.when(
                     data: (g) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppTheme.coral.withValues(alpha: 0.15),
+                        color:
+                            context.athenaColors.accent.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         '${g.totalNodes} papers · ${g.totalEdges} links',
-                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.coral),
+                        style: context.athenaType.caption.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: context.athenaColors.accent),
                       ),
                     ),
                     loading: () => const SizedBox.shrink(),
                     error: (_, __) => const SizedBox.shrink(),
                   ),
                   const SizedBox(width: 6),
-                  Icon(_isExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20),
+                  Icon(
+                      _isExpanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 20),
                 ],
               ),
             ),
@@ -117,29 +137,42 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
               const SizedBox(height: 14),
               Row(
                 children: [
-                  ChoiceChip(
-                    label: const Text('1-Hop Direct', style: TextStyle(fontSize: 11)),
-                    selected: _depth == 1,
-                    onSelected: (val) {
-                      if (val) setState(() => _depth = 1);
-                    },
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: Text('1-Hop Direct',
+                                style: context.athenaType.caption
+                                    .copyWith(color: context.athenaType.color)),
+                            selected: _depth == 1,
+                            onSelected: (val) {
+                              if (val) setState(() => _depth = 1);
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: Text('2-Hop Extended',
+                                style: context.athenaType.caption
+                                    .copyWith(color: context.athenaType.color)),
+                            selected: _depth == 2,
+                            onSelected: (val) {
+                              if (val) setState(() => _depth = 2);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('2-Hop Extended', style: TextStyle(fontSize: 11)),
-                    selected: _depth == 2,
-                    onSelected: (val) {
-                      if (val) setState(() => _depth = 2);
-                    },
-                  ),
-                  const Spacer(),
                   // Toggle between Visual Graph and List View
                   Container(
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E2330) : const Color(0xFFF1F5F9),
+                      color: context.athenaColors.surfaceSunken,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: isDark ? const Color(0xFF2E3547) : const Color(0xFFE2E8F0),
+                        color: context.athenaColors.borderSubtle,
                       ),
                     ),
                     child: Row(
@@ -147,41 +180,47 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
                       children: [
                         InkWell(
                           onTap: () => setState(() => _isVisualView = true),
-                          borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
+                          borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(8)),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
                               color: _isVisualView
-                                   ? (isDark ? const Color(0xFF2D3748) : Colors.white)
+                                  ? (context.athenaColors.surfaceBase)
                                   : Colors.transparent,
-                              borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
+                              borderRadius: const BorderRadius.horizontal(
+                                  left: Radius.circular(8)),
                             ),
                             child: Icon(
                               Icons.hub_rounded,
                               size: 15,
                               color: _isVisualView
-                                  ? AppTheme.coral
-                                  : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                                  ? context.athenaColors.accent
+                                  : (context.athenaColors.textSecondary),
                             ),
                           ),
                         ),
                         InkWell(
                           onTap: () => setState(() => _isVisualView = false),
-                          borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
+                          borderRadius: const BorderRadius.horizontal(
+                              right: Radius.circular(8)),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
                               color: !_isVisualView
-                                  ? (isDark ? const Color(0xFF2D3748) : Colors.white)
+                                  ? (context.athenaColors.surfaceBase)
                                   : Colors.transparent,
-                              borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
+                              borderRadius: const BorderRadius.horizontal(
+                                  right: Radius.circular(8)),
                             ),
                             child: Icon(
                               Icons.view_list_rounded,
                               size: 15,
                               color: !_isVisualView
-                                  ? AppTheme.coral
-                                  : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                                  ? context.athenaColors.accent
+                                  : (context.athenaColors.textSecondary),
                             ),
                           ),
                         ),
@@ -194,26 +233,27 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
               async.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  child:
+                      Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
                 error: (e, _) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
                     'Could not load citation network graph.',
-                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.error),
+                    style: context.athenaType.caption
+                        .copyWith(color: Theme.of(context).colorScheme.error),
                   ),
                 ),
                 data: (graph) {
-                  final nonSeedNodes = graph.nodes.where((n) => !n.isSeed).toList();
+                  final nonSeedNodes =
+                      graph.nodes.where((n) => !n.isSeed).toList();
                   if (nonSeedNodes.isEmpty) {
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
                         'No multi-hop citation connections found for this paper yet.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                        ),
+                        style: context.athenaType.caption.copyWith(
+                            color: context.athenaColors.textSecondary),
                       ),
                     );
                   }
@@ -231,13 +271,10 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          'CONNECTED RESEARCH NODES',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                          ),
+                          'Connected research nodes',
+                          style: context.athenaType.caption.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: context.athenaColors.textSecondary),
                         ),
                       ),
                       for (final node in nonSeedNodes.take(8)) ...[
@@ -245,86 +282,147 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
                           builder: (context) {
                             final edge = graph.edges.firstWhere(
                               (e) =>
-                                  (e.source == node.id && e.target == graph.rootId) ||
-                                  (e.target == node.id && e.source == graph.rootId),
-                              orElse: () => const CitationGraphEdge(source: '', target: ''),
+                                  (e.source == node.id &&
+                                      e.target == graph.rootId) ||
+                                  (e.target == node.id &&
+                                      e.source == graph.rootId),
+                              orElse: () => const CitationGraphEdge(
+                                  source: '', target: ''),
                             );
                             return InkWell(
                               onTap: () => context.push('/papers/${node.id}'),
                               borderRadius: BorderRadius.circular(8),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
                                         color: node.depth == 1
-                                            ? const Color(0xFF3B82F6).withValues(alpha: 0.15)
-                                            : const Color(0xFF8B5CF6).withValues(alpha: 0.15),
+                                            ? AthenaPalette.blue
+                                                .withValues(alpha: 0.15)
+                                            : AthenaPalette.violet
+                                                .withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
                                         node.depth == 1 ? 'HOP 1' : 'HOP 2',
-                                        style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: node.depth == 1
-                                              ? const Color(0xFF60A5FA)
-                                              : const Color(0xFFA78BFA),
-                                        ),
+                                        style: context.athenaType.caption
+                                            .copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                color: node.depth == 1
+                                                    ? AthenaPalette.blueSoft
+                                                    : AthenaPalette.violetSoft),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             node.title,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                            style: context.athenaType.caption
+                                                .copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: context
+                                                        .athenaType.color),
                                           ),
                                           const SizedBox(height: 2),
                                           Wrap(
                                             spacing: 6,
-                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            crossAxisAlignment:
+                                                WrapCrossAlignment.center,
                                             children: [
                                               Text(
                                                 '${node.venueName.isNotEmpty ? node.venueName : "arXiv"} · ${node.year > 0 ? node.year : "Recent"} · ${node.citedByCount} citations',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                                                ),
+                                                style: context
+                                                    .athenaType.caption
+                                                    .copyWith(
+                                                        color: context
+                                                            .athenaColors
+                                                            .textSecondary),
                                               ),
                                               if (edge.stance == 'supports')
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1),
                                                   decoration: BoxDecoration(
-                                                    color: const Color(0xFF55EFC4).withValues(alpha: 0.2),
-                                                    borderRadius: BorderRadius.circular(4),
+                                                    color: AthenaPalette.mint
+                                                        .withValues(alpha: 0.2),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4),
                                                   ),
-                                                  child: const Text('✓ Supports', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF00B894))),
+                                                  child: Text('✓ Supports',
+                                                      style: context
+                                                          .athenaType.caption
+                                                          .copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color:
+                                                                  AthenaPalette
+                                                                      .emerald)),
                                                 ),
                                               if (edge.stance == 'contradicts')
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1),
                                                   decoration: BoxDecoration(
-                                                    color: const Color(0xFFFF7675).withValues(alpha: 0.2),
-                                                    borderRadius: BorderRadius.circular(4),
+                                                    color: AthenaPalette
+                                                        .coralSoft
+                                                        .withValues(alpha: 0.2),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4),
                                                   ),
-                                                  child: const Text('⚠ Contradicts', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFFD63031))),
+                                                  child: Text('⚠ Contradicts',
+                                                      style: context
+                                                          .athenaType.caption
+                                                          .copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color:
+                                                                  AthenaPalette
+                                                                      .red)),
                                                 ),
                                               if (edge.isInfluential)
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1),
                                                   decoration: BoxDecoration(
-                                                    color: AppTheme.coral.withValues(alpha: 0.2),
-                                                    borderRadius: BorderRadius.circular(4),
+                                                    color: context
+                                                        .athenaColors.accent
+                                                        .withValues(alpha: 0.2),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4),
                                                   ),
-                                                  child: const Text('★ Influential', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.coral)),
+                                                  child: Text('★ Influential',
+                                                      style: context
+                                                          .athenaType.caption
+                                                          .copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color: context
+                                                                  .athenaColors
+                                                                  .accent)),
                                                 ),
                                             ],
                                           ),
@@ -334,17 +432,20 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
                                               '"${edge.context}"',
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontStyle: FontStyle.italic,
-                                                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
-                                              ),
+                                              style: context.athenaType.caption
+                                                  .copyWith(
+                                                      fontStyle:
+                                                          FontStyle.italic,
+                                                      color: context
+                                                          .athenaColors
+                                                          .textSecondary),
                                             ),
                                           ],
                                         ],
                                       ),
                                     ),
-                                    const Icon(Icons.chevron_right_rounded, size: 18),
+                                    const Icon(Icons.chevron_right_rounded,
+                                        size: 18),
                                   ],
                                 ),
                               ),
@@ -352,7 +453,12 @@ class _CitationGraphExplorerCardState extends ConsumerState<CitationGraphExplore
                           },
                         ),
                         if (node != nonSeedNodes.take(8).last)
-                          Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3)),
+                          Divider(
+                              height: 1,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant
+                                  .withValues(alpha: 0.3)),
                       ],
                     ],
                   );
@@ -376,12 +482,15 @@ class _InteractiveCitationGraphCanvas extends StatefulWidget {
   final String seedPaperId;
 
   @override
-  State<_InteractiveCitationGraphCanvas> createState() => _InteractiveCitationGraphCanvasState();
+  State<_InteractiveCitationGraphCanvas> createState() =>
+      _InteractiveCitationGraphCanvasState();
 }
 
-class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGraphCanvas> {
+class _InteractiveCitationGraphCanvasState
+    extends State<_InteractiveCitationGraphCanvas> {
   String? _selectedNodeId;
-  final TransformationController _transformController = TransformationController();
+  final TransformationController _transformController =
+      TransformationController();
 
   @override
   void initState() {
@@ -404,12 +513,15 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
     final seedId = seed.isNotEmpty ? seed.first.id : widget.graph.rootId;
     map[seedId] = center;
 
-    final hop1 = widget.graph.nodes.where((n) => !n.isSeed && n.depth <= 1).toList();
-    final hop2 = widget.graph.nodes.where((n) => !n.isSeed && n.depth > 1).toList();
+    final hop1 =
+        widget.graph.nodes.where((n) => !n.isSeed && n.depth <= 1).toList();
+    final hop2 =
+        widget.graph.nodes.where((n) => !n.isSeed && n.depth > 1).toList();
 
     const r1 = 78.0;
     for (int i = 0; i < hop1.length; i++) {
-      final angle = (2 * math.pi * i / (hop1.isNotEmpty ? hop1.length : 1)) - (math.pi / 2);
+      final angle = (2 * math.pi * i / (hop1.isNotEmpty ? hop1.length : 1)) -
+          (math.pi / 2);
       map[hop1[i].id] = Offset(
         center.dx + r1 * math.cos(angle),
         center.dy + r1 * math.sin(angle),
@@ -418,7 +530,9 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
 
     const r2 = 120.0;
     for (int j = 0; j < hop2.length; j++) {
-      final angle = (2 * math.pi * (j + 0.5) / (hop2.isNotEmpty ? hop2.length : 1)) - (math.pi / 2);
+      final angle =
+          (2 * math.pi * (j + 0.5) / (hop2.isNotEmpty ? hop2.length : 1)) -
+              (math.pi / 2);
       map[hop2[j].id] = Offset(
         center.dx + r2 * math.cos(angle),
         center.dy + r2 * math.sin(angle),
@@ -446,7 +560,6 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final selectedNode = widget.graph.nodes.firstWhere(
       (n) => n.id == _selectedNodeId,
       orElse: () => widget.graph.nodes.firstWhere(
@@ -457,10 +570,10 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F1117) : const Color(0xFFF8FAFC),
+        color: context.athenaColors.surfaceSunken,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark ? const Color(0xFF232734) : const Color(0xFFE2E8F0),
+          color: context.athenaColors.borderSubtle,
         ),
       ),
       child: Column(
@@ -469,31 +582,30 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                const _LegendDot(color: AppTheme.coral, label: 'Seed'),
+                _LegendDot(color: context.athenaColors.accent, label: 'Seed'),
                 const SizedBox(width: 10),
-                const _LegendDot(color: Color(0xFF3B82F6), label: 'Hop 1'),
+                const _LegendDot(color: AthenaPalette.blue, label: 'Hop 1'),
                 const SizedBox(width: 10),
-                const _LegendDot(color: Color(0xFF8B5CF6), label: 'Hop 2'),
+                const _LegendDot(color: AthenaPalette.violet, label: 'Hop 2'),
                 const Spacer(),
                 InkWell(
                   onTap: () => _transformController.value = Matrix4.identity(),
                   borderRadius: BorderRadius.circular(6),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.center_focus_strong_rounded,
                             size: 14,
-                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF64748B)),
+                            color: context.athenaColors.textSecondary),
                         const SizedBox(width: 4),
                         Text(
                           'Center',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF64748B),
-                          ),
+                          style: context.athenaType.caption.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: context.athenaColors.textSecondary),
                         ),
                       ],
                     ),
@@ -502,7 +614,7 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
               ],
             ),
           ),
-          Divider(height: 1, color: isDark ? const Color(0xFF1E2330) : const Color(0xFFE2E8F0)),
+          Divider(height: 1, color: context.athenaColors.borderSubtle),
           SizedBox(
             height: 250,
             width: double.infinity,
@@ -515,7 +627,8 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
                 maxScale: 2.2,
                 child: GestureDetector(
                   onTapUp: (details) {
-                    final hit = _findClosestNode(details.localPosition, const Size(340, 250));
+                    final hit = _findClosestNode(
+                        details.localPosition, const Size(340, 250));
                     if (hit != null) {
                       setState(() => _selectedNodeId = hit.id);
                     }
@@ -525,7 +638,8 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
                     painter: _CitationGraphPainter(
                       graph: widget.graph,
                       selectedNodeId: _selectedNodeId,
-                      isDark: isDark,
+                      colors: context.athenaColors,
+                      labelStyle: context.athenaType.caption,
                       positions: _computePositions(const Size(340, 250)),
                     ),
                   ),
@@ -533,15 +647,16 @@ class _InteractiveCitationGraphCanvasState extends State<_InteractiveCitationGra
               ),
             ),
           ),
-          Divider(height: 1, color: isDark ? const Color(0xFF1E2330) : const Color(0xFFE2E8F0)),
+          Divider(height: 1, color: context.athenaColors.borderSubtle),
           _SelectedNodeCard(
             node: selectedNode,
-            isDark: isDark,
             isSeed: selectedNode.isSeed,
             edge: widget.graph.edges.firstWhere(
               (e) =>
-                  (e.source == selectedNode.id && e.target == widget.graph.rootId) ||
-                  (e.target == selectedNode.id && e.source == widget.graph.rootId),
+                  (e.source == selectedNode.id &&
+                      e.target == widget.graph.rootId) ||
+                  (e.target == selectedNode.id &&
+                      e.source == widget.graph.rootId),
               orElse: () => const CitationGraphEdge(source: '', target: ''),
             ),
           ),
@@ -555,13 +670,15 @@ class _CitationGraphPainter extends CustomPainter {
   _CitationGraphPainter({
     required this.graph,
     required this.selectedNodeId,
-    required this.isDark,
+    required this.colors,
+    required this.labelStyle,
     required this.positions,
   });
 
   final CitationGraph graph;
   final String? selectedNodeId;
-  final bool isDark;
+  final AthenaColors colors;
+  final TextStyle labelStyle;
   final Map<String, Offset> positions;
 
   @override
@@ -569,9 +686,7 @@ class _CitationGraphPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
 
     final orbitPaint = Paint()
-      ..color = isDark
-          ? const Color(0xFF2A3042).withValues(alpha: 0.3)
-          : const Color(0xFFCBD5E1).withValues(alpha: 0.45)
+      ..color = colors.borderStrong.withValues(alpha: 0.6)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
@@ -585,28 +700,29 @@ class _CitationGraphPainter extends CustomPainter {
       final p2 = positions[edge.target];
       if (p1 == null || p2 == null) continue;
 
-      final isConnectedToSelected = edge.source == selectedNodeId || edge.target == selectedNodeId;
+      final isConnectedToSelected =
+          edge.source == selectedNodeId || edge.target == selectedNodeId;
 
       Color edgeColor;
       double strokeWidth;
       if (edge.stance == 'supports') {
-        edgeColor = const Color(0xFF10B981);
+        edgeColor = colors.success;
         strokeWidth = isConnectedToSelected ? 2.4 : 1.6;
       } else if (edge.stance == 'contradicts') {
-        edgeColor = const Color(0xFFEF4444);
+        edgeColor = colors.danger;
         strokeWidth = isConnectedToSelected ? 2.4 : 1.6;
       } else if (edge.isInfluential) {
-        edgeColor = AppTheme.coral;
+        edgeColor = colors.accent;
         strokeWidth = isConnectedToSelected ? 2.2 : 1.5;
       } else {
-        edgeColor = isDark
-            ? (isConnectedToSelected ? const Color(0xFF60A5FA) : const Color(0xFF475569))
-            : (isConnectedToSelected ? const Color(0xFF3B82F6) : const Color(0xFF94A3B8));
+        edgeColor =
+            isConnectedToSelected ? colors.audioIndigo : colors.textMuted;
         strokeWidth = isConnectedToSelected ? 1.8 : 1.0;
       }
 
       final paint = Paint()
-        ..color = isConnectedToSelected ? edgeColor : edgeColor.withValues(alpha: 0.5)
+        ..color =
+            isConnectedToSelected ? edgeColor : edgeColor.withValues(alpha: 0.5)
         ..strokeWidth = strokeWidth
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
@@ -630,24 +746,27 @@ class _CitationGraphPainter extends CustomPainter {
 
       if (isSeed) {
         radius = 17.0;
-        nodeColor = AppTheme.coral;
+        nodeColor = colors.accent;
 
         final glowPaint = Paint()
-          ..color = AppTheme.coral.withValues(alpha: 0.25)
+          ..color = colors.accent.withValues(alpha: 0.25)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 5.0;
         canvas.drawCircle(pos, radius + 4.0, glowPaint);
       } else if (node.depth == 1) {
-        radius = 12.0 + (node.citedByCount > 0 ? (math.log(node.citedByCount + 1) * 1.1).clamp(0.0, 6.0) : 0.0);
-        nodeColor = const Color(0xFF3B82F6);
+        radius = 12.0 +
+            (node.citedByCount > 0
+                ? (math.log(node.citedByCount + 1) * 1.1).clamp(0.0, 6.0)
+                : 0.0);
+        nodeColor = colors.audioIndigo;
       } else {
         radius = 10.0;
-        nodeColor = const Color(0xFF8B5CF6);
+        nodeColor = colors.aiViolet;
       }
 
       if (isSelected) {
         final selectPaint = Paint()
-          ..color = Colors.white
+          ..color = colors.textPrimary
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5;
         canvas.drawCircle(pos, radius + 3.0, selectPaint);
@@ -659,21 +778,22 @@ class _CitationGraphPainter extends CustomPainter {
       canvas.drawCircle(pos, radius, fillPaint);
 
       final borderPaint = Paint()
-        ..color = isDark ? const Color(0xFF11141B) : Colors.white
+        ..color = colors.surfaceBase
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.8;
       canvas.drawCircle(pos, radius, borderPaint);
 
       final labelText = isSeed
           ? 'SEED'
-          : (node.year > 0 ? '${node.year}' : (node.title.length > 7 ? '${node.title.substring(0, 6)}…' : node.title));
+          : (node.year > 0
+              ? '${node.year}'
+              : (node.title.length > 7
+                  ? '${node.title.substring(0, 6)}…'
+                  : node.title));
       final textSpan = TextSpan(
         text: labelText,
-        style: TextStyle(
-          color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B),
-          fontSize: 8.5,
-          fontWeight: FontWeight.w700,
-        ),
+        style: labelStyle.copyWith(
+            color: colors.textPrimary, fontWeight: FontWeight.w600),
       );
       final textPainter = TextPainter(
         text: textSpan,
@@ -690,20 +810,18 @@ class _CitationGraphPainter extends CustomPainter {
   bool shouldRepaint(covariant _CitationGraphPainter oldDelegate) {
     return oldDelegate.graph != graph ||
         oldDelegate.selectedNodeId != selectedNodeId ||
-        oldDelegate.isDark != isDark;
+        oldDelegate.colors != colors;
   }
 }
 
 class _SelectedNodeCard extends StatelessWidget {
   const _SelectedNodeCard({
     required this.node,
-    required this.isDark,
     required this.isSeed,
     required this.edge,
   });
 
   final CitationGraphNode node;
-  final bool isDark;
   final bool isSeed;
   final CitationGraphEdge edge;
 
@@ -720,53 +838,64 @@ class _SelectedNodeCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: isSeed
-                      ? AppTheme.coral.withValues(alpha: 0.2)
+                      ? context.athenaColors.accent.withValues(alpha: 0.2)
                       : (node.depth == 1
-                          ? const Color(0xFF3B82F6).withValues(alpha: 0.15)
-                          : const Color(0xFF8B5CF6).withValues(alpha: 0.15)),
+                          ? AthenaPalette.blue.withValues(alpha: 0.15)
+                          : AthenaPalette.violet.withValues(alpha: 0.15)),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  isSeed ? '★ SEED PAPER' : (node.depth == 1 ? 'HOP 1 DIRECT' : 'HOP 2 EXTENDED'),
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: isSeed
-                        ? AppTheme.coral
-                        : (node.depth == 1 ? const Color(0xFF60A5FA) : const Color(0xFFA78BFA)),
-                  ),
+                  isSeed
+                      ? '★ SEED PAPER'
+                      : (node.depth == 1 ? 'HOP 1 DIRECT' : 'HOP 2 EXTENDED'),
+                  style: context.athenaType.caption.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: isSeed
+                          ? context.athenaColors.accent
+                          : (node.depth == 1
+                              ? AthenaPalette.blueSoft
+                              : AthenaPalette.violetSoft)),
                 ),
               ),
               const SizedBox(width: 6),
               if (edge.stance == 'supports')
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.2),
+                    color: AthenaPalette.emerald.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text('✓ Supports',
-                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF10B981))),
+                  child: Text('✓ Supports',
+                      style: context.athenaType.caption.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: AthenaPalette.emerald)),
                 ),
               if (edge.stance == 'contradicts')
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.2),
+                    color: AthenaPalette.red.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text('⚠ Contradicts',
-                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFFEF4444))),
+                  child: Text('⚠ Contradicts',
+                      style: context.athenaType.caption.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: AthenaPalette.red)),
                 ),
               if (edge.isInfluential)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                   decoration: BoxDecoration(
-                    color: AppTheme.coral.withValues(alpha: 0.2),
+                    color: context.athenaColors.accent.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text('★ Influential',
-                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.coral)),
+                  child: Text('★ Influential',
+                      style: context.athenaType.caption.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: context.athenaColors.accent)),
                 ),
               const Spacer(),
               if (!isSeed)
@@ -776,12 +905,15 @@ class _SelectedNodeCard extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Explore', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      SizedBox(width: 2),
-                      Icon(Icons.arrow_forward_rounded, size: 13),
+                      Text('Explore',
+                          style: context.athenaType.caption.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: context.athenaType.color)),
+                      const SizedBox(width: 2),
+                      const Icon(Icons.arrow_forward_rounded, size: 13),
                     ],
                   ),
                 ),
@@ -792,15 +924,14 @@ class _SelectedNodeCard extends StatelessWidget {
             node.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            style: context.athenaType.caption.copyWith(
+                fontWeight: FontWeight.w700, color: context.athenaType.color),
           ),
           const SizedBox(height: 2),
           Text(
             '${node.venueName.isNotEmpty ? node.venueName : "arXiv"} · ${node.year > 0 ? node.year : "Recent"} · ${node.citedByCount} citations',
-            style: TextStyle(
-              fontSize: 11,
-              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-            ),
+            style: context.athenaType.caption
+                .copyWith(color: context.athenaColors.textSecondary),
           ),
         ],
       ),
@@ -827,13 +958,11 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF9CA3AF)
-                : const Color(0xFF64748B),
-          ),
+          style: context.athenaType.caption.copyWith(
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AthenaPalette.gray400
+                  : AthenaPalette.slate500),
         ),
       ],
     );
