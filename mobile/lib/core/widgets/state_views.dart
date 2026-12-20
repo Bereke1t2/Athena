@@ -21,9 +21,6 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
@@ -36,39 +33,30 @@ class EmptyView extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isDark ? const Color(0xFF282C38) : const Color(0xFFE5E7EB),
+                  color: context.athenaColors.borderSubtle,
                   width: 1.2,
                 ),
-                color: isDark ? const Color(0xFF181A20) : Colors.white,
+                color: context.athenaColors.surfaceBase,
               ),
               alignment: Alignment.center,
               child: Icon(
                 icon,
                 size: 28,
-                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                color: context.athenaColors.textSecondary,
               ),
             ),
             const SizedBox(height: 18),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-                color: isDark ? Colors.white : const Color(0xFF111827),
-              ),
+              style: context.athenaType.titleSm.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textPrimary),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                ),
+                style: context.athenaType.bodySm.copyWith(height: 1.4, color: context.athenaColors.textSecondary),
               ),
             ],
             if (action != null) ...[
@@ -95,8 +83,6 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final String raw = switch (failure) {
       final Failure f => f.message,
       _ => failure.toString(),
@@ -123,40 +109,29 @@ class ErrorView extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: AppTheme.coral.withValues(alpha: 0.35),
+                  color: context.athenaColors.accent.withValues(alpha: 0.35),
                   width: 1.2,
                 ),
-                color: isDark
-                    ? AppTheme.coral.withValues(alpha: 0.12)
-                    : AppTheme.coralSubtle,
+                color: context.athenaColors.accentSubtle,
               ),
               alignment: Alignment.center,
-              child: const Icon(
+              child: Icon(
                 Icons.error_outline_rounded,
                 size: 28,
-                color: AppTheme.coral,
+                color: context.athenaColors.accent,
               ),
             ),
             const SizedBox(height: 18),
             Text(
               'Unable to load content',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-                color: isDark ? Colors.white : const Color(0xFF111827),
-              ),
+              style: context.athenaType.titleSm.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textPrimary),
             ),
             const SizedBox(height: 6),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-              ),
+              style: context.athenaType.bodySm.copyWith(height: 1.4, color: context.athenaColors.textSecondary),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 20),
@@ -164,14 +139,11 @@ class ErrorView extends StatelessWidget {
                 onPressed: onRetry,
                 style: FilledButton.styleFrom(
                   elevation: 0,
-                  backgroundColor: isDark ? AppTheme.coral : const Color(0xFF111827),
-                  foregroundColor: isDark ? const Color(0xFF111827) : Colors.white,
+                  backgroundColor: context.athenaColors.accent,
+                  foregroundColor: context.athenaColors.surfaceBase,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                  textStyle: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  textStyle: context.athenaType.bodySm.copyWith(fontWeight: FontWeight.w800, color: context.athenaType.color),
                 ),
                 child: const Text('Try Again'),
               ),

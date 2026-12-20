@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/ui/ui.dart';
 import '../../domain/comparison_tray_models.dart';
 import '../comparison_tray_notifier.dart';
 
-/// Floating docked bar showing the active multi-paper comparison tray.
+/// Docked bar showing the active multi-paper comparison tray.
 /// Allows researchers to accumulate up to 4 papers across Feed, Search,
 /// Topics, and Collections, and launch comparative analysis with 1 tap.
 class ComparisonTrayBar extends ConsumerWidget {
@@ -19,61 +20,40 @@ class ComparisonTrayBar extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161922) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.1),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: tray.isExpanded
-            ? _buildExpandedTray(context, ref, tray, isDark)
-            : _buildCollapsedPill(context, ref, tray, isDark),
+    return AthenaDockSurface(
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.bottomCenter,
+        child: tray.isExpanded ? _Expanded(tray: tray) : _Collapsed(tray: tray),
       ),
     );
   }
+}
 
-  Widget _buildCollapsedPill(
-    BuildContext context,
-    WidgetRef ref,
-    ComparisonTrayState tray,
-    bool isDark,
-  ) {
+void _compare(BuildContext context, ComparisonTrayState tray) {
+  context.push('/compare?ids=${tray.paperIds.join(',')}');
+}
+
+class _Collapsed extends ConsumerWidget {
+  const _Collapsed({required this.tray});
+
+  final ComparisonTrayState tray;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.athenaColors;
+    final t = context.athenaType;
+    final notifier = ref.read(comparisonTrayProvider.notifier);
     return InkWell(
-      onTap: () => ref.read(comparisonTrayProvider.notifier).toggleExpanded(),
+      onTap: notifier.toggleExpanded,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AthenaSpace.md, vertical: AthenaSpace.sm),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppTheme.coral.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.compare_arrows_rounded,
-                size: 18,
-                color: AppTheme.coral,
-              ),
-            ),
-            const SizedBox(width: 10),
+            Icon(Icons.compare_arrows_rounded, size: 20, color: c.accent),
+            const SizedBox(width: AthenaSpace.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,188 +61,104 @@ class ComparisonTrayBar extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'Compare Papers',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : const Color(0xFF141416),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: AppTheme.coral.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '${tray.count}/4',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.coral,
-                          ),
-                        ),
-                      ),
+                      Text('Compare Papers', style: t.label),
+                      const SizedBox(width: AthenaSpace.sm),
+                      AthenaBadge(
+                          label: '${tray.count}/4',
+                          tone: AthenaBadgeTone.accent),
                     ],
                   ),
-                  const SizedBox(height: 1),
                   Text(
                     tray.canCompare
                         ? '${tray.count} papers selected for synthesis'
                         : 'Select 1 more paper to compare',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                    ),
+                    style: t.caption,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
             if (tray.canCompare)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.coral,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  visualDensity: VisualDensity.compact,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                onPressed: () {
-                  context.push('/compare?ids=${tray.paperIds.join(',')}');
-                },
-                icon: const Icon(Icons.auto_awesome, size: 14),
-                label: const Text(
-                  'Compare',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
+              AthenaButton(
+                label: 'Compare',
+                size: AthenaButtonSize.sm,
+                onPressed: () => _compare(context, tray),
               ),
             IconButton(
               icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 20),
               tooltip: 'Expand comparison tray',
               visualDensity: VisualDensity.compact,
-              onPressed: () {
-                ref.read(comparisonTrayProvider.notifier).toggleExpanded();
-              },
+              onPressed: notifier.toggleExpanded,
             ),
             IconButton(
               icon: const Icon(Icons.close_rounded, size: 18),
               tooltip: 'Clear comparison tray',
               visualDensity: VisualDensity.compact,
-              onPressed: () {
-                ref.read(comparisonTrayProvider.notifier).clear();
-              },
+              onPressed: notifier.clear,
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildExpandedTray(
-    BuildContext context,
-    WidgetRef ref,
-    ComparisonTrayState tray,
-    bool isDark,
-  ) {
+class _Expanded extends ConsumerWidget {
+  const _Expanded({required this.tray});
+
+  final ComparisonTrayState tray;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.athenaColors;
+    final t = context.athenaType;
+    final notifier = ref.read(comparisonTrayProvider.notifier);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.all(AthenaSpace.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  color: AppTheme.coral.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Icon(
-                  Icons.compare_arrows_rounded,
-                  size: 16,
-                  color: AppTheme.coral,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'COMPARISON TRAY',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: AppTheme.coral.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${tray.count}/4',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.coral,
-                  ),
-                ),
-              ),
+              Icon(Icons.compare_arrows_rounded, size: 18, color: c.accent),
+              const SizedBox(width: AthenaSpace.sm),
+              Text('COMPARISON TRAY', style: t.caption),
+              const SizedBox(width: AthenaSpace.sm),
+              AthenaBadge(
+                  label: '${tray.count}/4', tone: AthenaBadgeTone.accent),
               const Spacer(),
               TextButton(
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AthenaSpace.sm),
                 ),
-                onPressed: () {
-                  ref.read(comparisonTrayProvider.notifier).clear();
-                },
-                child: Text(
-                  'Clear All',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  ),
-                ),
+                onPressed: notifier.clear,
+                child: const Text('Clear All'),
               ),
               IconButton(
                 icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
                 tooltip: 'Collapse comparison tray',
                 visualDensity: VisualDensity.compact,
-                onPressed: () {
-                  ref.read(comparisonTrayProvider.notifier).toggleExpanded();
-                },
+                onPressed: notifier.toggleExpanded,
               ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          // Horizontal Paper Cards
+          const SizedBox(height: AthenaSpace.sm),
           SizedBox(
-            height: 90,
+            height: 80,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: tray.items.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final item = tray.items[index];
-                return _buildTrayPaperCard(context, ref, item, isDark);
-              },
+              separatorBuilder: (_, __) =>
+                  const SizedBox(width: AthenaSpace.sm),
+              itemBuilder: (context, index) =>
+                  _TrayPaper(item: tray.items[index]),
             ),
           ),
-          const SizedBox(height: 12),
-
-          // Footer Action Bar
+          const SizedBox(height: AthenaSpace.md),
           Row(
             children: [
               Expanded(
@@ -270,31 +166,15 @@ class ComparisonTrayBar extends ConsumerWidget {
                   tray.canCompare
                       ? 'Ready to generate comparative matrix and synthesis.'
                       : 'Add at least 1 more paper from search or feed to compare.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  ),
+                  style: t.caption,
                 ),
               ),
-              const SizedBox(width: 10),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.coral,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: tray.canCompare
-                    ? () {
-                        context.push('/compare?ids=${tray.paperIds.join(',')}');
-                      }
-                    : null,
-                icon: const Icon(Icons.auto_awesome, size: 15),
-                label: Text(
-                  'Compare (${tray.count})',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
+              const SizedBox(width: AthenaSpace.md),
+              AthenaButton(
+                label: 'Compare (${tray.count})',
+                size: AthenaButtonSize.sm,
+                onPressed:
+                    tray.canCompare ? () => _compare(context, tray) : null,
               ),
             ],
           ),
@@ -302,22 +182,23 @@ class ComparisonTrayBar extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _buildTrayPaperCard(
-    BuildContext context,
-    WidgetRef ref,
-    ComparisonTrayItem item,
-    bool isDark,
-  ) {
+class _TrayPaper extends ConsumerWidget {
+  const _TrayPaper({required this.item});
+
+  final ComparisonTrayItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.athenaColors;
+    final t = context.athenaType;
     return Container(
       width: 190,
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(AthenaSpace.sm),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2330) : const Color(0xFFF9FAFB),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
-        ),
+        color: c.surfaceSunken,
+        borderRadius: AthenaRadius.mdAll,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,30 +211,14 @@ class ComparisonTrayBar extends ConsumerWidget {
                   item.title.isEmpty ? 'Untitled Paper' : item.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                    color: isDark ? Colors.white : const Color(0xFF141416),
-                  ),
+                  style: t.label,
                 ),
               ),
               GestureDetector(
-                onTap: () {
-                  ref.read(comparisonTrayProvider.notifier).removePaper(item.paperId);
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 13,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  ),
-                ),
+                onTap: () => ref
+                    .read(comparisonTrayProvider.notifier)
+                    .removePaper(item.paperId),
+                child: Icon(Icons.close_rounded, size: 16, color: c.textMuted),
               ),
             ],
           ),
@@ -365,10 +230,7 @@ class ComparisonTrayBar extends ConsumerWidget {
             ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-            ),
+            style: t.caption,
           ),
         ],
       ),

@@ -68,17 +68,16 @@ class _FloatingResearchPromptBarState extends State<FloatingResearchPromptBar> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = isDark ? const Color(0xFF282C38) : const Color(0xFFE5E7EB);
+    final borderColor = context.athenaColors.borderSubtle;
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF181A20) : Colors.white,
+        color: context.athenaColors.surfaceBase,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: borderColor, width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+            color: Colors.black.withValues(alpha: 0.12),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -92,21 +91,13 @@ class _FloatingResearchPromptBarState extends State<FloatingResearchPromptBar> {
           // Text Input Field
           TextField(
             controller: _controller,
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : const Color(0xFF111827),
-            ),
+            style: context.athenaType.body.copyWith(fontWeight: FontWeight.w500, color: context.athenaColors.textPrimary),
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _handleSubmit(),
             decoration: InputDecoration(
               isDense: true,
               hintText: widget.hintText,
-              hintStyle: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w400,
-                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-              ),
+              hintStyle: context.athenaType.body.copyWith(fontWeight: FontWeight.w400, color: context.athenaColors.textSecondary),
               contentPadding: const EdgeInsets.symmetric(vertical: 6),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
@@ -123,12 +114,7 @@ class _FloatingResearchPromptBarState extends State<FloatingResearchPromptBar> {
               const SizedBox(width: 8),
               Text(
                 'ATHENA RESEARCH',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                ),
+                style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textSecondary),
               ),
               const Spacer(),
               if (_controller.text.isNotEmpty)
@@ -136,7 +122,7 @@ class _FloatingResearchPromptBarState extends State<FloatingResearchPromptBar> {
                   icon: Icon(
                     Icons.close_rounded,
                     size: 16,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                    color: context.athenaColors.textSecondary,
                   ),
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.all(4),
@@ -154,10 +140,10 @@ class _FloatingResearchPromptBarState extends State<FloatingResearchPromptBar> {
                   height: 36,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppTheme.coral,
+                    color: context.athenaColors.accent,
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.coral.withValues(alpha: 0.3),
+                        color: context.athenaColors.accent.withValues(alpha: 0.3),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),

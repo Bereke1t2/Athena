@@ -11,6 +11,7 @@ class DotGridBackground extends StatelessWidget {
     this.dotRadius = 1.0,
     this.dotColor,
     this.backgroundColor,
+    this.showDots = false,
   });
 
   final Widget child;
@@ -18,16 +19,16 @@ class DotGridBackground extends StatelessWidget {
   final double dotRadius;
   final Color? dotColor;
   final Color? backgroundColor;
+  final bool showDots;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final resolvedDotColor = dotColor ??
-        (isDark
-            ? AppTheme.dotGridDark.withValues(alpha: 0.7)
-            : AppTheme.dotGrid.withValues(alpha: 0.85));
+        context.athenaColors.borderStrong.withValues(alpha: 0.6);
     final resolvedBg = backgroundColor ??
-        (isDark ? const Color(0xFF101216) : const Color(0xFFFBFBFB));
+        context.athenaColors.canvas;
+
+    if (!showDots) return ColoredBox(color: resolvedBg, child: child);
 
     return ColoredBox(
       color: resolvedBg,

@@ -134,7 +134,6 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final query = _inputController.text.trim();
     final recentSearches = UserPreferences.instance.searchHistory;
 
@@ -146,7 +145,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 580, maxHeight: 520),
         child: Material(
-          color: isDark ? const Color(0xFF161922) : Colors.white,
+          color: context.athenaColors.surfaceBase,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           elevation: 24,
@@ -155,7 +154,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+                color: context.athenaColors.borderSubtle,
                 width: 1.2,
               ),
             ),
@@ -166,16 +165,16 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1A1E29) : const Color(0xFFF9FAFB),
+                    color: context.athenaColors.surfaceSunken,
                     border: Border(
                       bottom: BorderSide(
-                        color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+                        color: context.athenaColors.borderSubtle,
                       ),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.search_rounded, size: 22, color: AppTheme.coral),
+                      Icon(Icons.search_rounded, size: 22, color: context.athenaColors.accent),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextField(
@@ -186,34 +185,23 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           onSubmitted: _executeSearch,
                           decoration: InputDecoration(
                             hintText: 'Type a command, destination, or research query...',
-                            hintStyle: TextStyle(
-                              fontSize: 14,
-                              color: isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF),
-                            ),
+                            hintStyle: context.athenaType.body.copyWith(color: context.athenaColors.textMuted),
                             border: InputBorder.none,
                             isDense: true,
                             contentPadding: EdgeInsets.zero,
                           ),
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : const Color(0xFF141416),
-                          ),
+                          style: context.athenaType.body.copyWith(fontWeight: FontWeight.w600, color: context.athenaColors.textPrimary),
                         ),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF262C3A) : const Color(0xFFE5E7EB),
+                          color: context.athenaColors.borderSubtle,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           'ESC',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
-                          ),
+                          style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w700, color: context.athenaColors.textSecondary),
                         ),
                       ),
                     ],
@@ -232,25 +220,18 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           leading: Container(
                             padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
-                              color: AppTheme.coral.withValues(alpha: 0.15),
+                              color: context.athenaColors.accent.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.auto_awesome, size: 16, color: AppTheme.coral),
+                            child: Icon(Icons.auto_awesome, size: 16, color: context.athenaColors.accent),
                           ),
                           title: Text(
                             'Search literature for "$query"',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : const Color(0xFF141416),
-                            ),
+                            style: context.athenaType.bodySm.copyWith(fontWeight: FontWeight.w700, color: context.athenaColors.textPrimary),
                           ),
                           subtitle: Text(
                             'Run hybrid semantic and live federated search',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                            ),
+                            style: context.athenaType.caption.copyWith(color: context.athenaColors.textSecondary),
                           ),
                           trailing: const Icon(Icons.keyboard_return_rounded, size: 16),
                           onTap: () => _executeSearch(query),
@@ -264,12 +245,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                           child: Text(
                             'RECENT RESEARCH QUERIES',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                            ),
+                            style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textSecondary),
                           ),
                         ),
                         for (final q in recentSearches.take(4))
@@ -278,22 +254,18 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                             leading: Container(
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF222736) : const Color(0xFFF1F3F7),
+                                color: context.athenaColors.surfaceSunken,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(Icons.history_rounded, size: 16, color: Color(0xFF9CA3AF)),
+                              child: const Icon(Icons.history_rounded, size: 16, color: AthenaPalette.gray400),
                             ),
                             title: Text(
                               q,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white : const Color(0xFF141416),
-                              ),
+                              style: context.athenaType.bodySm.copyWith(fontWeight: FontWeight.w600, color: context.athenaColors.textPrimary),
                             ),
-                            trailing: const Icon(Icons.north_west_rounded, size: 13, color: Color(0xFF9CA3AF)),
+                            trailing: const Icon(Icons.north_west_rounded, size: 13, color: AthenaPalette.gray400),
                             onTap: () => _executeSearch(q),
                           ),
                         const Divider(height: 16),
@@ -304,13 +276,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                           child: Text(
-                            'DESTINATIONS & WORKSPACES',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                            ),
+                            'Destinations & workspaces',
+                            style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textSecondary),
                           ),
                         ),
                         for (final item in filteredDestinations)
@@ -319,36 +286,29 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                             leading: Container(
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF222736) : const Color(0xFFF1F3F7),
+                                color: context.athenaColors.surfaceSunken,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Icon(
                                 item.icon,
                                 size: 16,
-                                color: isDark ? Colors.white70 : const Color(0xFF374151),
+                                color: context.athenaColors.textSecondary,
                               ),
                             ),
                             title: Text(
                               item.title,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? Colors.white : const Color(0xFF141416),
-                              ),
+                              style: context.athenaType.bodySm.copyWith(fontWeight: FontWeight.w700, color: context.athenaColors.textPrimary),
                             ),
                             subtitle: Text(
                               item.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                              ),
+                              style: context.athenaType.caption.copyWith(color: context.athenaColors.textSecondary),
                             ),
                             trailing: Icon(
                               Icons.arrow_forward_ios_rounded,
                               size: 12,
-                              color: isDark ? const Color(0xFF4B5563) : const Color(0xFF9CA3AF),
+                              color: context.athenaColors.textMuted,
                             ),
                             onTap: () => _navigateToRoute(item.route),
                           ),
@@ -361,10 +321,10 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF12141A) : const Color(0xFFF3F4F6),
+                    color: context.athenaColors.surfaceSunken,
                     border: Border(
                       top: BorderSide(
-                        color: isDark ? const Color(0xFF262C3A) : const Color(0xFFE5E7EB),
+                        color: context.athenaColors.borderSubtle,
                       ),
                     ),
                   ),
@@ -373,19 +333,15 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildKeyHint('⌘K', 'Open Palette', isDark),
+                        _buildKeyHint('⌘K', 'Open Palette'),
                         const SizedBox(width: 14),
-                        _buildKeyHint('↵', 'Execute', isDark),
+                        _buildKeyHint('↵', 'Execute'),
                         const SizedBox(width: 14),
-                        _buildKeyHint('ESC', 'Dismiss', isDark),
+                        _buildKeyHint('ESC', 'Dismiss'),
                         const SizedBox(width: 20),
                         Text(
                           'Athena Command Palette',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF),
-                          ),
+                          style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w600, color: context.athenaColors.textMuted),
                         ),
                       ],
                     ),
@@ -399,35 +355,28 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
     );
   }
 
-  Widget _buildKeyHint(String keyLabel, String actionLabel, bool isDark) {
+  Widget _buildKeyHint(String keyLabel, String actionLabel) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF222736) : Colors.white,
+            color: context.athenaColors.surfaceBase,
             borderRadius: BorderRadius.circular(4),
             border: Border.all(
-              color: isDark ? const Color(0xFF373D4E) : const Color(0xFFD1D5DB),
+              color: context.athenaColors.borderStrong,
             ),
           ),
           child: Text(
             keyLabel,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF374151),
-            ),
+            style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textSecondary),
           ),
         ),
         const SizedBox(width: 5),
         Text(
           actionLabel,
-          style: TextStyle(
-            fontSize: 11,
-            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-          ),
+          style: context.athenaType.caption.copyWith(color: context.athenaColors.textSecondary),
         ),
       ],
     );
