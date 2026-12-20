@@ -44,6 +44,15 @@ Last updated: 2026-11-23 (Paper Code & Dataset Repository Intelligence Engine, F
 
 ## Unfinished / verify next session
 
+0. **Quiet-editorial UI redesign, complete (2026-12-20)**:
+   - **Direction**: neutral surfaces, coral accent only for primary action and active state, semantic colors only in small badges, hierarchy from the type scale, 8pt grid, nothing under 12px, sentence-case headers, dark default with a finished light mode.
+   - **Tokens** (`core/theme/`): `AthenaColors` (`context.athenaColors`), `AthenaPalette`, `AthenaType` (`context.athenaType`: display, headline, title, titleSm, body, bodySm, label, caption), `AthenaSpace`, `AthenaRadius`, `ReaderTheme` (4 reader surfaces). `app_theme.dart` re-exports them and builds `ThemeData`; only `AppTheme.light/dark/coral/deepDark/dotGridDark/seed` remain (splash and theme setup).
+   - **Components** (`core/widgets/ui/ui.dart`): AthenaScaffold, AthenaCard, AthenaButton, AthenaIconButton, AthenaBadge, AthenaChip, AthenaSegmented, AthenaListTile, SectionHeader, MetricStat, showAthenaSheet, AthenaSkeleton, AthenaDock/AthenaDockSurface.
+   - **Screens**: every screen is on tokens and components, including article reader (text scale via `MediaQuery.textScaler`, sheets via `showAthenaSheet`), audio player (split into `papers/presentation/widgets/audio_player_parts.dart`), summary card, export modal, annotations sheet and dialog (highlight colors stay user data), citation graph (painter takes `AthenaColors`), split workspace, command palette, prompt bar, state views, paper card, auth and onboarding. Splash animation and `athena_branding.dart` painters intentionally keep their own numbers and `isDark`.
+   - **Guards** (`test/architecture/design_tokens_test.dart`): no `Color(0x` literals, no `fontSize:` literals (only `chat_top_bar.dart` brand-mark size parameter allowed) and no `isDark ?` color branches under `lib/features`.
+   - **Left (optional)**: `core/widgets/ui/` components still carry their own `fontSize` values; `ai_formatted_text.dart` block parser not yet split out; some `AthenaPalette.*` hue literals remain in the citation graph legend and `paper_card.dart` cover overlays; `chat_top_bar.dart` brand mark size.
+   - **Verification**: `flutter analyze` 0 issues; `flutter test` 186 passing, 1 skipped.
+
 1. **Paper Code & Dataset Repository Intelligence Engine ("Code & Artifact Badges") (2026-11-23)**:
    - **Scope**: Automated identification, dynamic extraction, database persistence, and mobile visualization of open source code repositories (GitHub, GitLab, Hugging Face) and open datasets (Hugging Face Datasets, Zenodo, Kaggle) associated with academic papers.
    - **Core Deliverables**:
