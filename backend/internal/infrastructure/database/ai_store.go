@@ -241,6 +241,27 @@ func (s *AIStore) ListLeadingChunks(ctx context.Context, paperID uuid.UUID, k in
 	return scanRetrieved(rows)
 }
 
+// ListChunksBySeq returns the chunks of a paper with the given sequence numbers.
+func (s *AIStore) ListChunksBySeq(ctx context.Context, paperID uuid.UUID, seqs []int) ([]ai.RetrievedChunk, error) {
+	if len(seqs) == 0 {
+		return nil, nil
+	}
+	ids := make([]int32, len(seqs))
+	for i, q := range seqs {
+		ids[i] = int32(q)
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, paper_id, seq, COALESCE(section_path,''), COALESCE(heading,''),
+		       content, token_count, content_hash, 1.0 AS score
+		FROM paper_chunks
+		WHERE paper_id = $1 AND seq = ANY($2)
+		ORDER BY seq ASC`, paperID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list chunks by seq: %w", err)
+	}
+	return scanRetrieved(rows)
+}
+
 func scanRetrieved(rows pgx.Rows) ([]ai.RetrievedChunk, error) {
 	defer rows.Close()
 	var out []ai.RetrievedChunk
