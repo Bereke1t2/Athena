@@ -22,12 +22,22 @@ type fakeChatLLM struct {
 	streams    int
 	lastSys    string
 	lastPrompt string
+
+	genResp   string
+	genErr    error
+	gens      int
+	genPrompt string
 }
 
 func (f *fakeChatLLM) Model() string { return "fake-chat-1" }
 
-func (f *fakeChatLLM) Generate(context.Context, domainai.GenerateRequest) (domainai.GenerateResponse, error) {
-	return domainai.GenerateResponse{}, errors.New("unused")
+func (f *fakeChatLLM) Generate(_ context.Context, req domainai.GenerateRequest) (domainai.GenerateResponse, error) {
+	f.gens++
+	f.genPrompt = req.Prompt
+	if f.genErr != nil {
+		return domainai.GenerateResponse{}, f.genErr
+	}
+	return domainai.GenerateResponse{Text: f.genResp}, nil
 }
 
 func (f *fakeChatLLM) GenerateStream(_ context.Context, req domainai.GenerateRequest) (domainai.StreamReader, error) {
@@ -104,9 +114,13 @@ func (f *fakeSessions) AppendMessage(_ context.Context, m domainai.Message) (dom
 	return m, nil
 }
 
-type fakeRetriever struct{ chunks []domainai.RetrievedChunk }
+type fakeRetriever struct {
+	chunks    []domainai.RetrievedChunk
+	questions []string
+}
 
-func (f *fakeRetriever) Retrieve(context.Context, domainai.ChunkQuery) ([]domainai.RetrievedChunk, error) {
+func (f *fakeRetriever) Retrieve(_ context.Context, q domainai.ChunkQuery) ([]domainai.RetrievedChunk, error) {
+	f.questions = append(f.questions, q.Question)
 	return f.chunks, nil
 }
 
@@ -517,5 +531,107 @@ func TestAsk_CollectionContextIncludesEveryPaper(t *testing.T) {
 		if !strings.Contains(llm.lastPrompt, "["+title+"]") {
 			t.Fatalf("prompt missing chunks from %q", title)
 		}
+	}
+}
+
+// ---- follow-up query rewriting ------------------------------------------------
+
+func seedHistory(sessions *fakeSessions, sid uuid.UUID) {
+	sessions.messages = append(sessions.messages,
+		domainai.Message{SessionID: sid, Role: domainai.RoleUser, Content: "What datasets did they use?"},
+		domainai.Message{SessionID: sid, Role: domainai.RoleAssistant, Content: "They used WMT14 and WMT16 [chunk 1]."})
+}
+
+func rewriteHarness(t *testing.T) (*Service, *fakeSessions, *fakeChatLLM, *fakeRetriever, uuid.UUID) {
+	t.Helper()
+	svc, sessions, llm := newHarness(t, []string{"Answer [chunk 1]."}, twoChunks())
+	ret := svc.Retriever.(*fakeRetriever)
+	return svc, sessions, llm, ret, mustSession(t, svc)
+}
+
+func TestAsk_NoHistoryNoRewrite(t *testing.T) {
+	svc, _, llm, ret, sid := rewriteHarness(t)
+	llm.genResp = "should not be used"
+	if _, err := svc.Ask(context.Background(), sid, "what about it?", nil); err != nil {
+		t.Fatal(err)
+	}
+	if llm.gens != 0 || ret.questions[0] != "what about it?" {
+		t.Fatalf("gens=%d questions=%v", llm.gens, ret.questions)
+	}
+}
+
+func TestAsk_FollowUpUsesRewrittenQueryForRetrievalOnly(t *testing.T) {
+	svc, sessions, llm, ret, sid := rewriteHarness(t)
+	seedHistory(sessions, sid)
+	llm.genResp = "  \"WMT16 evaluation results\"  "
+	if _, err := svc.Ask(context.Background(), sid, "what about the second one?", nil); err != nil {
+		t.Fatal(err)
+	}
+	if llm.gens != 1 || ret.questions[0] != "WMT16 evaluation results" {
+		t.Fatalf("gens=%d questions=%v", llm.gens, ret.questions)
+	}
+	if !strings.Contains(llm.genPrompt, "WMT14") {
+		t.Fatalf("rewrite prompt lacks history: %q", llm.genPrompt)
+	}
+	if !strings.Contains(llm.lastPrompt, "what about the second one?") || strings.Contains(llm.lastPrompt, "WMT16 evaluation results") {
+		t.Fatalf("answer prompt should carry the original question: %q", llm.lastPrompt)
+	}
+}
+
+func TestAsk_RewriteErrorFallsBack(t *testing.T) {
+	svc, sessions, llm, ret, sid := rewriteHarness(t)
+	seedHistory(sessions, sid)
+	llm.genErr = errors.New("boom")
+	if _, err := svc.Ask(context.Background(), sid, "how did they evaluate it?", nil); err != nil {
+		t.Fatal(err)
+	}
+	if llm.gens != 1 || ret.questions[0] != "how did they evaluate it?" {
+		t.Fatalf("gens=%d questions=%v", llm.gens, ret.questions)
+	}
+}
+
+func TestAsk_BadRewriteOutputFallsBack(t *testing.T) {
+	for name, out := range map[string]string{
+		"empty":     "  ",
+		"too long":  strings.Repeat("x", 301),
+		"multiline": "line one\nline two",
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, sessions, llm, ret, sid := rewriteHarness(t)
+			seedHistory(sessions, sid)
+			llm.genResp = out
+			if _, err := svc.Ask(context.Background(), sid, "how did they evaluate it?", nil); err != nil {
+				t.Fatal(err)
+			}
+			if ret.questions[0] != "how did they evaluate it?" {
+				t.Fatalf("questions=%v", ret.questions)
+			}
+		})
+	}
+}
+
+func TestAsk_SelfContainedQuestionSkipsRewrite(t *testing.T) {
+	svc, sessions, llm, ret, sid := rewriteHarness(t)
+	seedHistory(sessions, sid)
+	llm.genResp = "unused"
+	q := "How many attention heads does the base Transformer model use per layer?"
+	if _, err := svc.Ask(context.Background(), sid, q, nil); err != nil {
+		t.Fatal(err)
+	}
+	if llm.gens != 0 || ret.questions[0] != q {
+		t.Fatalf("gens=%d questions=%v", llm.gens, ret.questions)
+	}
+}
+
+func TestAsk_RewriteDisabled(t *testing.T) {
+	svc, sessions, llm, ret, sid := rewriteHarness(t)
+	seedHistory(sessions, sid)
+	svc.RewriteFollowUps = false
+	llm.genResp = "unused"
+	if _, err := svc.Ask(context.Background(), sid, "how did they evaluate it?", nil); err != nil {
+		t.Fatal(err)
+	}
+	if llm.gens != 0 || ret.questions[0] != "how did they evaluate it?" {
+		t.Fatalf("gens=%d questions=%v", llm.gens, ret.questions)
 	}
 }
