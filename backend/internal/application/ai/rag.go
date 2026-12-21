@@ -43,6 +43,9 @@ type RAGService struct {
 	Logger    *slog.Logger
 
 	FetchTimeout time.Duration
+
+	EmbedBatchSize int
+	sleep          func(context.Context, time.Duration) error
 }
 
 func NewRAGService(papers PaperSource, chunks ChunkWriter,
@@ -253,7 +256,7 @@ func (s *RAGService) IngestPaper(ctx context.Context, paperID uuid.UUID) (int, e
 		for i, c := range chunks {
 			texts[i] = c.Content
 		}
-		vectors, err = s.Embedder.Embed(ctx, texts)
+		vectors, err = s.embedBatched(ctx, texts)
 		if err != nil {
 			return 0, fmt.Errorf("embed chunks: %w", err)
 		}
@@ -363,4 +366,63 @@ func containsString(list []string, item string) bool {
 		}
 	}
 	return false
+}
+
+const (
+	defaultEmbedBatchSize = 64
+	embedMaxAttempts      = 4
+	embedBaseBackoff      = 500 * time.Millisecond
+)
+
+func ctxSleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// embedBatched keeps each provider call under per-request input limits and
+// retries transient batch failures with exponential backoff.
+func (s *RAGService) embedBatched(ctx context.Context, texts []string) ([][]float32, error) {
+	size := s.EmbedBatchSize
+	if size <= 0 {
+		size = defaultEmbedBatchSize
+	}
+	sleep := s.sleep
+	if sleep == nil {
+		sleep = ctxSleep
+	}
+	out := make([][]float32, 0, len(texts))
+	for start := 0; start < len(texts); start += size {
+		end := min(start+size, len(texts))
+		batch := texts[start:end]
+		var vecs [][]float32
+		var err error
+		for attempt := 0; attempt < embedMaxAttempts; attempt++ {
+			if attempt > 0 {
+				if serr := sleep(ctx, embedBaseBackoff<<(attempt-1)); serr != nil {
+					return nil, serr
+				}
+			}
+			vecs, err = s.Embedder.Embed(ctx, batch)
+			if err == nil && len(vecs) != len(batch) {
+				return nil, fmt.Errorf("embedder returned %d vectors for %d inputs", len(vecs), len(batch))
+			}
+			if err == nil {
+				break
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, vecs...)
+	}
+	if len(out) != len(texts) {
+		return nil, fmt.Errorf("embedded %d vectors for %d chunks", len(out), len(texts))
+	}
+	return out, nil
 }
