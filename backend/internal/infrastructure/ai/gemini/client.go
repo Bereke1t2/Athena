@@ -22,12 +22,12 @@ import (
 )
 
 const (
-	defaultBaseURL      = "https://generativelanguage.googleapis.com/v1beta"
-	defaultModel        = "gemini-1.5-flash"
-	defaultEmbedModel   = "text-embedding-004"
-	defaultEmbedDim     = 768
-	maxRetries          = 3
-	apiKeyHeader        = "x-goog-api-key"
+	defaultBaseURL    = "https://generativelanguage.googleapis.com/v1beta"
+	defaultModel      = "gemini-1.5-flash"
+	defaultEmbedModel = "text-embedding-004"
+	defaultEmbedDim   = 768
+	maxRetries        = 3
+	apiKeyHeader      = "x-goog-api-key"
 )
 
 // Config configures the Google Gemini adapter.
@@ -115,9 +115,9 @@ type apiError struct {
 }
 
 type generateResponse struct {
-	Candidates    []candidate    `json:"candidates"`
-	UsageMetadata usageMetadata  `json:"usageMetadata"`
-	Error         *apiError      `json:"error,omitempty"`
+	Candidates    []candidate   `json:"candidates"`
+	UsageMetadata usageMetadata `json:"usageMetadata"`
+	Error         *apiError     `json:"error,omitempty"`
 }
 
 // HTTPError carries non-200 upstream responses.
@@ -370,8 +370,10 @@ func (r *streamReader) Close() error {
 // ---- embeddings -------------------------------------------------------------
 
 type embedContentRequest struct {
-	Model   string        `json:"model"`
-	Content geminiContent `json:"content"`
+	Model                string        `json:"model"`
+	Content              geminiContent `json:"content"`
+	TaskType             string        `json:"taskType,omitempty"`
+	OutputDimensionality int           `json:"outputDimensionality,omitempty"`
 }
 
 type batchEmbedRequest struct {
@@ -422,6 +424,19 @@ func (e *Embedder) Model() string {
 
 // Embed maps texts to vector embeddings using Gemini's batchEmbedContents API.
 func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	return e.embed(ctx, texts, "RETRIEVAL_DOCUMENT")
+}
+
+// EmbedQuery embeds a single search question with the retrieval-query task type.
+func (e *Embedder) EmbedQuery(ctx context.Context, text string) ([]float32, error) {
+	vecs, err := e.embed(ctx, []string{text}, "RETRIEVAL_QUERY")
+	if err != nil {
+		return nil, err
+	}
+	return vecs[0], nil
+}
+
+func (e *Embedder) embed(ctx context.Context, texts []string, taskType string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
@@ -438,6 +453,8 @@ func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, erro
 			Content: geminiContent{
 				Parts: []geminiPart{{Text: text}},
 			},
+			TaskType:             taskType,
+			OutputDimensionality: e.cfg.Dimensions,
 		}
 	}
 
@@ -483,6 +500,9 @@ func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, erro
 
 	vectors := make([][]float32, len(texts))
 	for i, emb := range out.Embeddings {
+		if len(emb.Values) != e.cfg.Dimensions {
+			return nil, fmt.Errorf("gemini embed returned %d-dim vector, expected %d", len(emb.Values), e.cfg.Dimensions)
+		}
 		vectors[i] = emb.Values
 	}
 
