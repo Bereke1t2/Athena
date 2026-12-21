@@ -254,7 +254,7 @@ func (s *RAGService) IngestPaper(ctx context.Context, paperID uuid.UUID) (int, e
 	if s.Embedder != nil {
 		texts := make([]string, len(chunks))
 		for i, c := range chunks {
-			texts[i] = c.Content
+			texts[i] = embeddingText(detail.Summary.Title, c.SectionPath, c.Content)
 		}
 		vectors, err = s.embedBatched(ctx, texts)
 		if err != nil {
@@ -269,6 +269,23 @@ func (s *RAGService) IngestPaper(ctx context.Context, paperID uuid.UUID) (int, e
 	s.Logger.Info("rag ingestion complete", "paper_id", paperID,
 		"chunks", len(chunks), "embedded", vectors != nil)
 	return len(chunks), nil
+}
+
+// embeddingText prefixes a chunk with paper and section context so the
+// vector captures where the passage comes from. Stored content is unchanged.
+func embeddingText(title, section, content string) string {
+	var b strings.Builder
+	b.WriteString("Title: ")
+	b.WriteString(title)
+	b.WriteByte('\n')
+	if strings.TrimSpace(section) != "" {
+		b.WriteString("Section: ")
+		b.WriteString(section)
+		b.WriteByte('\n')
+	}
+	b.WriteByte('\n')
+	b.WriteString(content)
+	return b.String()
 }
 
 // CandidateFullTextURLs builds an ordered list of candidate full-text URLs for a paper
