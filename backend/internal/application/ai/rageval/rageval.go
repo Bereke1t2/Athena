@@ -28,6 +28,7 @@ type Question struct {
 	DocID              string   `json:"doc_id"`
 	Question           string   `json:"question"`
 	ExpectedSubstrings []string `json:"expected_substrings"`
+	Tag                string   `json:"tag,omitempty"`
 }
 
 type GoldenSet struct {
@@ -247,7 +248,17 @@ func cosine(a, b []float32) float64 {
 type QuestionResult struct {
 	Question string
 	DocID    string
+	Tag      string
 	Rank     int // 1-based rank of first relevant chunk, 0 if none
+}
+
+// TagStats is the recall and MRR for the questions that share a tag.
+type TagStats struct {
+	Tag       string
+	Questions int
+	Hits      int
+	RecallAtK float64
+	MRR       float64
 }
 
 type Report struct {
@@ -318,13 +329,45 @@ func Run(ctx context.Context, g GoldenSet, opt Options) (Report, error) {
 			rep.Hits++
 			rep.MRR += 1 / float64(rank)
 		}
-		rep.Results = append(rep.Results, QuestionResult{Question: q.Question, DocID: q.DocID, Rank: rank})
+		rep.Results = append(rep.Results, QuestionResult{Question: q.Question, DocID: q.DocID, Tag: tagOf(q.Tag), Rank: rank})
 	}
 	if rep.Questions > 0 {
 		rep.RecallAtK = float64(rep.Hits) / float64(rep.Questions)
 		rep.MRR /= float64(rep.Questions)
 	}
 	return rep, nil
+}
+
+func tagOf(t string) string {
+	if t == "" {
+		return "untagged"
+	}
+	return t
+}
+
+// ByTag aggregates recall@k and MRR per question tag, sorted by tag name.
+func (r Report) ByTag() []TagStats {
+	m := map[string]*TagStats{}
+	for _, q := range r.Results {
+		st := m[q.Tag]
+		if st == nil {
+			st = &TagStats{Tag: q.Tag}
+			m[q.Tag] = st
+		}
+		st.Questions++
+		if q.Rank > 0 {
+			st.Hits++
+			st.MRR += 1 / float64(q.Rank)
+		}
+	}
+	out := make([]TagStats, 0, len(m))
+	for _, st := range m {
+		st.RecallAtK = float64(st.Hits) / float64(st.Questions)
+		st.MRR /= float64(st.Questions)
+		out = append(out, *st)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Tag < out[j].Tag })
+	return out
 }
 
 func relevant(content string, expected []string) bool {
@@ -341,14 +384,17 @@ func relevant(content string, expected []string) bool {
 func (r Report) Table() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "mode=%s chunks=%d questions=%d k=%d\n", r.Mode, r.Chunks, r.Questions, r.K)
-	fmt.Fprintf(&b, "%-8s %-14s %s\n", "rank", "doc", "question")
+	fmt.Fprintf(&b, "%-8s %-12s %-14s %s\n", "rank", "tag", "doc", "question")
 	for _, q := range r.Results {
 		rank := "miss"
 		if q.Rank > 0 {
 			rank = fmt.Sprint(q.Rank)
 		}
-		fmt.Fprintf(&b, "%-8s %-14s %s\n", rank, q.DocID, q.Question)
+		fmt.Fprintf(&b, "%-8s %-12s %-14s %s\n", rank, q.Tag, q.DocID, q.Question)
 	}
-	fmt.Fprintf(&b, "recall@%d=%.3f (%d/%d)  MRR=%.3f\n", r.K, r.RecallAtK, r.Hits, r.Questions, r.MRR)
+	for _, st := range r.ByTag() {
+		fmt.Fprintf(&b, "  tag=%-11s recall@%d=%.3f (%d/%d)  MRR=%.3f\n", st.Tag, r.K, st.RecallAtK, st.Hits, st.Questions, st.MRR)
+	}
+	fmt.Fprintf(&b, "overall recall@%d=%.3f (%d/%d)  MRR=%.3f\n", r.K, r.RecallAtK, r.Hits, r.Questions, r.MRR)
 	return b.String()
 }
