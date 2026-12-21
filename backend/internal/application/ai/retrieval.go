@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -20,6 +21,14 @@ type ChunkSearcher interface {
 	ListLeadingChunks(ctx context.Context, paperID uuid.UUID, k int) ([]domainai.RetrievedChunk, error)
 }
 
+// NeighborSearcher is an optional capability of a ChunkSearcher that fetches
+// specific chunks of a paper by sequence number.
+type NeighborSearcher interface {
+	ListChunksBySeq(ctx context.Context, paperID uuid.UUID, seqs []int) ([]domainai.RetrievedChunk, error)
+}
+
+const maxExpandedTokens = 1600
+
 // RetrievalService implements domainai.ChunkRetriever over the hybrid legs.
 // Without an Embedder it degrades to keyword-only — never an error.
 type RetrievalService struct {
@@ -29,10 +38,12 @@ type RetrievalService struct {
 	CandidateK int
 	// MMRLambda 0 means 0.7; >= 1 disables diversity re-ranking.
 	MMRLambda float64
+	// NeighborWindow > 0 enables prev/next chunk expansion when the searcher supports it.
+	NeighborWindow int
 }
 
 func NewRetrievalService(embedder domainai.EmbeddingProvider, searcher ChunkSearcher) *RetrievalService {
-	return &RetrievalService{Embedder: embedder, Searcher: searcher, CandidateK: 12}
+	return &RetrievalService{Embedder: embedder, Searcher: searcher, CandidateK: 12, NeighborWindow: 1}
 }
 
 func (s *RetrievalService) Retrieve(ctx context.Context, q domainai.ChunkQuery) ([]domainai.RetrievedChunk, error) {
@@ -121,7 +132,81 @@ func (s *RetrievalService) Retrieve(ctx context.Context, q domainai.ChunkQuery) 
 		}
 	}
 
-	return out, nil
+	return s.expandNeighbors(ctx, out), nil
+}
+
+func (s *RetrievalService) expandNeighbors(ctx context.Context, sel []domainai.RetrievedChunk) []domainai.RetrievedChunk {
+	ns, ok := s.Searcher.(NeighborSearcher)
+	if !ok || s.NeighborWindow <= 0 || len(sel) == 0 {
+		return sel
+	}
+	type key struct {
+		paper uuid.UUID
+		seq   int
+	}
+	selected := map[key]bool{}
+	for _, c := range sel {
+		selected[key{c.PaperID, c.Seq}] = true
+	}
+	want := map[uuid.UUID][]int{}
+	seen := map[key]bool{}
+	for _, c := range sel {
+		for d := 1; d <= s.NeighborWindow; d++ {
+			for _, seq := range []int{c.Seq - d, c.Seq + d} {
+				k := key{c.PaperID, seq}
+				if seq < 0 || selected[k] || seen[k] {
+					continue
+				}
+				seen[k] = true
+				want[c.PaperID] = append(want[c.PaperID], seq)
+			}
+		}
+	}
+	fetched := map[key]string{}
+	for paper, seqs := range want {
+		got, err := ns.ListChunksBySeq(ctx, paper, seqs)
+		if err != nil {
+			if s.Logger != nil {
+				s.Logger.WarnContext(ctx, "neighbor expansion failed, returning unexpanded chunks", "error", err)
+			}
+			return sel
+		}
+		for _, g := range got {
+			fetched[key{paper, g.Seq}] = g.Content
+		}
+	}
+	out := make([]domainai.RetrievedChunk, len(sel))
+	for i, c := range sel {
+		var before, after []string
+		for d := s.NeighborWindow; d >= 1; d-- {
+			if t, ok := fetched[key{c.PaperID, c.Seq - d}]; ok {
+				before = append(before, t)
+			}
+		}
+		for d := 1; d <= s.NeighborWindow; d++ {
+			if t, ok := fetched[key{c.PaperID, c.Seq + d}]; ok {
+				after = append(after, t)
+			}
+		}
+		parts := append(append(before, c.Content), after...)
+		merged := strings.Join(parts, "\n")
+		if approxTokens(merged) > maxExpandedTokens {
+			merged = c.Content
+			for _, t := range before {
+				if cand := t + "\n" + merged; approxTokens(cand) <= maxExpandedTokens {
+					merged = cand
+				}
+			}
+			for _, t := range after {
+				if cand := merged + "\n" + t; approxTokens(cand) <= maxExpandedTokens {
+					merged = cand
+				}
+			}
+		}
+		c.Content = merged
+		out[i] = c
+	}
+	return out
 }
 
 // sortByScore is a tiny insertion sort — candidate sets are small (<40).
