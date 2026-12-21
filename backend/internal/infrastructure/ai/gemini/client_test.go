@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -124,9 +125,10 @@ func TestGeminiBatchEmbed(t *testing.T) {
 	defer server.Close()
 
 	embedder := NewEmbedder(Config{
-		BaseURL: server.URL,
-		APIKey:  "embed-key",
-		Model:   "text-embedding-004",
+		BaseURL:    server.URL,
+		APIKey:     "embed-key",
+		Model:      "text-embedding-004",
+		Dimensions: 3,
 	})
 
 	assert.Equal(t, "text-embedding-004", embedder.Model())
@@ -153,4 +155,48 @@ func TestGeminiErrorResponse(t *testing.T) {
 	_, err := client.Generate(context.Background(), ai.GenerateRequest{Prompt: "test"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "gemini provider returned 403")
+}
+
+func embedTestServer(t *testing.T, dim int, got *map[string]any) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Requests []map[string]any `json:"requests"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		require.Len(t, body.Requests, 1)
+		*got = body.Requests[0]
+		vals := make([]float32, dim)
+		_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": []any{map[string]any{"values": vals}}})
+	}))
+}
+
+func TestGeminiEmbedTaskTypeAndDimensions(t *testing.T) {
+	var got map[string]any
+	server := embedTestServer(t, 768, &got)
+	defer server.Close()
+	e := NewEmbedder(Config{BaseURL: server.URL, Model: "gemini-embedding-001"})
+
+	_, err := e.Embed(context.Background(), []string{"chunk"})
+	require.NoError(t, err)
+	assert.Equal(t, "RETRIEVAL_DOCUMENT", got["taskType"])
+	assert.EqualValues(t, 768, got["outputDimensionality"])
+
+	vec, err := e.EmbedQuery(context.Background(), "question")
+	require.NoError(t, err)
+	assert.Len(t, vec, 768)
+	assert.Equal(t, "RETRIEVAL_QUERY", got["taskType"])
+	assert.EqualValues(t, 768, got["outputDimensionality"])
+}
+
+func TestGeminiEmbedWrongDimensionErrors(t *testing.T) {
+	var got map[string]any
+	server := embedTestServer(t, 3072, &got)
+	defer server.Close()
+	e := NewEmbedder(Config{BaseURL: server.URL, Model: "gemini-embedding-001"})
+
+	_, err := e.Embed(context.Background(), []string{"chunk"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "3072")
+	_, err = e.EmbedQuery(context.Background(), "q")
+	require.Error(t, err)
 }

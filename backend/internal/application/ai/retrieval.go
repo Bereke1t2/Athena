@@ -62,7 +62,15 @@ func (s *RetrievalService) Retrieve(ctx context.Context, q domainai.ChunkQuery) 
 
 	var err error
 	if s.Embedder != nil && q.Question != "" {
-		vecs, embErr := s.Embedder.Embed(ctx, []string{q.Question})
+		var vecs [][]float32
+		var embErr error
+		if qe, ok := s.Embedder.(domainai.QueryEmbedder); ok {
+			var v []float32
+			v, embErr = qe.EmbedQuery(ctx, q.Question)
+			vecs = [][]float32{v}
+		} else {
+			vecs, embErr = s.Embedder.Embed(ctx, []string{q.Question})
+		}
 		if embErr == nil && len(vecs) == 1 {
 			var vecList []domainai.RetrievedChunk
 			vecList, err = s.Searcher.SearchByVector(ctx, q.PaperID, vecs[0], s.Embedder.Model(), cand)

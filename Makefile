@@ -1,6 +1,6 @@
 .PHONY: help up down restart logs ps \
         migrate-up migrate-down migrate-new migrate-drop \
-        api run worker build-backend test-backend vet lint \
+        api run worker build-backend test-backend rag-eval vet lint \
         mobile-get mobile-test mobile-analyze \
         verify clean
 
@@ -66,6 +66,9 @@ build-backend: ## Build api + worker + migrate binaries into backend/bin
 
 test-backend: ## Run backend unit tests
 	cd backend && go test ./...
+
+rag-eval: ## Run offline RAG retrieval evaluation
+	cd backend && go test ./internal/application/ai/rageval/... -run TestRAGEval -v -count=1
 
 vet: ## go vet the backend
 	cd backend && go vet ./...

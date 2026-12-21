@@ -11,8 +11,10 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -152,6 +154,20 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 			return domainai.Message{}, fmt.Errorf("list collection papers: %w", colPapersErr)
 		}
 
+		perPaper := make([][]domainai.RetrievedChunk, len(colPapers))
+		sem := make(chan struct{}, collectionRetrieveConcurrency)
+		var wg sync.WaitGroup
+		for i, cp := range colPapers {
+			wg.Add(1)
+			sem <- struct{}{}
+			go func() {
+				defer wg.Done()
+				defer func() { <-sem }()
+				perPaper[i] = s.retrieve(ctx, cp.PaperID, question)
+			}()
+		}
+		wg.Wait()
+
 		var summaryB strings.Builder
 		summaryB.WriteString("Collection papers: ")
 		for i, cp := range colPapers {
@@ -159,12 +175,11 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 				summaryB.WriteString("; ")
 			}
 			fmt.Fprintf(&summaryB, "\"%s\" (%d)", cp.Paper.Title, cp.Paper.Year)
-			subChunks := s.retrieve(ctx, cp.PaperID, question)
-			for _, sc := range subChunks {
-				sc.Heading = fmt.Sprintf("[%s] %s", cp.Paper.Title, sc.Heading)
-				chunks = append(chunks, sc)
+			for j := range perPaper[i] {
+				perPaper[i][j].Heading = fmt.Sprintf("[%s] %s", cp.Paper.Title, perPaper[i][j].Heading)
 			}
 		}
+		chunks = mergeCollectionChunks(perPaper, s.TopK)
 		summaryStr := summaryB.String()
 		detail = research.PaperDetail{
 			Summary: research.PaperSummary{
@@ -172,9 +187,6 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 				Title:    "Collection: " + col.Name,
 				Abstract: &summaryStr,
 			},
-		}
-		if len(chunks) > s.TopK {
-			chunks = chunks[:s.TopK]
 		}
 	} else {
 		var detailErr error
@@ -262,6 +274,35 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 		return domainai.Message{}, fmt.Errorf("store assistant message: %w", err)
 	}
 	return msg, nil
+}
+
+const collectionRetrieveConcurrency = 4
+
+// mergeCollectionChunks picks up to topK chunks so every paper with evidence
+// is represented: first each paper's best chunk (strongest first), then the
+// remaining chunks by score. Per-paper lists must be sorted by score.
+func mergeCollectionChunks(perPaper [][]domainai.RetrievedChunk, topK int) []domainai.RetrievedChunk {
+	if topK <= 0 {
+		return nil
+	}
+	var firsts, rest []domainai.RetrievedChunk
+	for _, list := range perPaper {
+		if len(list) == 0 {
+			continue
+		}
+		firsts = append(firsts, list[0])
+		rest = append(rest, list[1:]...)
+	}
+	sort.SliceStable(firsts, func(i, j int) bool { return firsts[i].Score > firsts[j].Score })
+	sort.SliceStable(rest, func(i, j int) bool { return rest[i].Score > rest[j].Score })
+	out := make([]domainai.RetrievedChunk, 0, topK)
+	for _, c := range append(firsts, rest...) {
+		if len(out) == topK {
+			break
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // retrieve wraps hybrid retrieval; failures degrade to metadata-only so the
