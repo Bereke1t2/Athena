@@ -1,245 +1,524 @@
 {
- "documents": [
-  {
-   "id": "gridmoe",
-   "title": "Sparse Mixture-of-Experts for Hourly Grid Load Forecasting",
-   "text": "Abstract\n\nShort-term electricity load forecasting is hard because demand follows several overlapping rhythms at once: a daily cycle, a weekly cycle, a seasonal cycle, and sudden shifts caused by weather and holidays. We present GridMoE, a sparse mixture-of-experts forecaster for hourly load on regional power grids. A small learned router sends each input window to two of sixteen expert networks, so only a fraction of the parameters run for any one forecast. On a benchmark of 212 substations over six years, GridMoE reduces the mean absolute percentage error by 11.4 percent compared with a dense transformer of equal compute cost. The gains are largest on holiday weeks and during heat waves, where a single dense model tends to average over very different regimes. We also show that the router learns interpretable specializations, with one group of experts handling weekday commuting peaks and another handling weekend and holiday profiles.\n\n1. Introduction\n\nGrid operators must decide each day how much generation to schedule for the next twenty-four hours. If the forecast is too low, they must buy expensive emergency power. If it is too high, they waste fuel and money. Even a small improvement in accuracy translates into large savings, because the baseline cost of balancing a national grid is measured in hundreds of millions of dollars per year.\n\nClassical approaches such as seasonal ARIMA and exponential smoothing work well when the series is stable. They struggle when demand changes character, for example when a cold snap drives heating load or when a public holiday empties offices. Deep learning models, especially transformers, have improved accuracy by learning from many substations at once. However, a single dense network must use the same weights for every situation. A weekday in July and a holiday in January look very different, yet the dense model must represent both with one set of parameters.\n\nMixture-of-experts models address this tension. They contain many specialist sub-networks and a router that decides which specialists to use for each input. Because only a few experts are active at a time, the total parameter count can grow without a matching growth in compute. Earlier work applied this idea to language modeling. In this paper we adapt it to numeric time series, where the inputs are continuous windows rather than discrete tokens, and where calendar and weather covariates carry strong signal about which regime is active.\n\nOur contributions are as follows. First, we describe a router that takes both the recent load window and calendar features as input, which we call the regime-aware router. Second, we introduce a load balancing loss that is tuned for slowly varying signals, so that no expert is starved of training data. Third, we report a large benchmark study and an analysis of what the experts learn.\n\n2. Related Work\n\nStatistical forecasting of load has a long history. Seasonal ARIMA models decompose a series into trend, seasonal, and residual parts and fit each with a linear model. Gradient boosted trees with lagged features became a strong baseline in public forecasting competitions because they handle calendar variables naturally. Recurrent networks, in particular long short-term memory models, were the first deep models to beat those baselines on load data. More recently, attention-based models have taken over, since they can look at long histories without the vanishing gradient problem.\n\nSparse expert models were introduced to scale language models. The key technical issue is that a naive router tends to collapse, sending almost every input to the same few experts. Auxiliary losses that penalize imbalance are the standard remedy. A second line of work uses expert choice routing, in which experts pick tokens rather than tokens picking experts. We use token choice with a top-two rule because it gives each forecast a smooth blend of two specialists.\n\nFor time series, mixture models have appeared in the form of gated ensembles of recurrent networks. Those models route at the level of an entire series, not per window, and the experts are small. Our approach routes every window independently and uses full transformer blocks as experts.\n\n3. Method\n\n3.1 Problem setup\n\nWe forecast the next 24 hourly values of load for a substation, given the previous 168 hourly values, which is exactly one week of history. Each input window is accompanied by calendar features: hour of day, day of week, a holiday flag, and the day of year encoded as sine and cosine pairs. Weather features, namely temperature and humidity forecasts for the next 24 hours, are provided when available.\n\n3.2 Architecture\n\nThe backbone is a transformer encoder with six layers and a hidden size of 256. In every second layer, the feed-forward block is replaced by a mixture-of-experts block. Each such block contains sixteen experts, and each expert is a two-layer feed-forward network with a hidden size of 1024. The remaining layers use ordinary dense feed-forward blocks.\n\n3.3 Regime-aware router\n\nThe router is a single linear layer followed by a softmax over the sixteen experts. Unlike standard routers that look only at the hidden state of one position, our router takes the mean of the hidden states over the window, concatenated with the embedded calendar features. We choose the top two experts and renormalize their weights so that they sum to one. The output of the block is the weighted sum of the two expert outputs. Because the router sees calendar features directly, it can learn that a holiday flag should send the window to a different pair of experts than a normal weekday.\n\n3.4 Load balancing loss\n\nWithout any constraint, the router sends most windows to three or four experts. We add an auxiliary loss equal to the number of experts times the dot product of two vectors. The first vector holds the fraction of windows assigned to each expert and the second holds the mean router probability for each expert. This loss is minimized when both are uniform. Standard practice weights the auxiliary term by 0.01. For load data we found that a larger weight of 0.05 during the first ten epochs, decayed linearly to 0.01, works better, because the signal is so smooth that early router decisions otherwise lock in too quickly.\n\n3.5 Training\n\nWe train with the AdamW optimizer, a peak learning rate of 0.0004, a weight decay of 0.01, and a batch size of 128 windows. The learning rate follows a cosine schedule with a warmup of 1500 steps. Training runs for 60 epochs on four GPUs and takes about nine hours. The loss is the mean absolute error on the normalized load, and we apply dropout of 0.1 inside the experts. We clip gradient norms at 1.0 to avoid instabilities in the router.\n\n4. Experiments\n\n4.1 Data\n\nThe benchmark contains hourly load from 212 substations belonging to three regional operators, covering six years. We use the first four years for training, the fifth year for validation, and the sixth year for testing. Substations vary widely in size, from rural feeders serving a few hundred homes to urban stations serving whole districts. We normalize each substation separately using the mean and standard deviation of its training period. Missing values, which make up 0.7 percent of the data, are filled by linear interpolation for gaps shorter than six hours, and windows with longer gaps are discarded.\n\n4.2 Baselines\n\nWe compare against five baselines. The first is seasonal naive, which repeats the value from exactly one week earlier. The second is seasonal ARIMA fitted per substation. The third is a gradient boosted tree model with 48 lagged inputs and calendar features. The fourth is a long short-term memory network with two layers and 512 hidden units. The fifth is a dense transformer that has the same number of active parameters per forecast as GridMoE, so that the comparison is fair in terms of compute.\n\n4.3 Metrics\n\nOur main metric is the mean absolute percentage error, or MAPE, averaged over all substations and all forecast hours in the test year. We also report the root mean squared error on the normalized scale and the peak error, defined as the absolute error at the hour of daily maximum load, since peaks drive the cost of scheduling.\n\n4.4 Implementation details\n\nAll models are implemented in PyTorch. For the mixture-of-experts layers we use a capacity factor of 1.25, meaning that each expert can process up to 25 percent more windows than a perfectly even split would give it. Windows that overflow an expert are passed through the residual connection unchanged. During inference we turn off the capacity limit. Random seeds are fixed, and every number in this paper is the mean over five training runs.\n\n5. Results\n\n5.1 Overall accuracy\n\nSeasonal naive reaches a MAPE of 6.9 percent. Seasonal ARIMA improves this to 5.8 percent. The gradient boosted tree model reaches 4.9 percent and the long short-term memory network 4.6 percent. The dense transformer reaches 4.2 percent. GridMoE achieves 3.7 percent, a relative reduction of 11.4 percent compared with the dense transformer at equal active compute. The root mean squared error on the normalized scale follows the same ordering, with GridMoE at 0.213 and the dense transformer at 0.241.\n\n5.2 Holidays and extreme weather\n\nThe advantage of the mixture-of-experts model grows on difficult days. On the 14 public holiday weeks in the test year, GridMoE achieves a MAPE of 4.6 percent while the dense transformer reaches 6.1 percent. During the three heat waves, defined as at least two consecutive days above 35 degrees Celsius, the gap is 5.2 percent against 7.0 percent. We attribute this to the fact that these regimes are rare in the training data, and a dense model trades them away to fit the common regime well, while a routed model can dedicate capacity to them.\n\n5.3 Peak error\n\nFor peak hours, GridMoE reduces the mean peak error from 5.9 percent to 5.1 percent relative to the dense model. Operators care most about this number because the peak sets how much expensive standby capacity must be reserved.\n\n5.4 Ablations\n\nRemoving the calendar features from the router raises the MAPE from 3.7 to 3.95 percent, so the regime-aware design is worth about a quarter of a percentage point. Using eight experts instead of sixteen gives 3.85 percent, and using thirty-two experts gives 3.72 percent, which shows diminishing returns beyond sixteen. Using a top-one router instead of top-two raises the error to 3.9 percent and makes the forecasts visibly jumpy at the boundaries between regimes. Keeping the standard auxiliary weight of 0.01 from the start rather than the warm schedule leaves two experts almost unused and raises the error to 3.82 percent.\n\n5.5 Efficiency\n\nAlthough GridMoE has 148 million parameters in total, only 38 million are active for a single forecast. A forward pass for a batch of 128 windows takes 21 milliseconds on a single GPU, compared with 19 milliseconds for the dense model of equal active size. Memory use is higher, at 2.3 gigabytes against 0.9 gigabytes, because all experts must be resident.\n\n6. Discussion\n\n6.1 What the experts learn\n\nWe examined which experts are chosen for which windows. Experts 3 and 11 are chosen for about 70 percent of weekday windows between 07:00 and 09:00, matching the morning commuting ramp. Experts 5 and 14 dominate on Sundays and public holidays. A fifth group, experts 2 and 8, becomes active when the temperature forecast exceeds 30 degrees, which corresponds to air conditioning load. No single expert is dedicated to one regime alone, which reflects the top-two blend, but the specialization is clear enough to be useful when explaining forecasts to operators.\n\n6.2 Limitations\n\nThe model needs at least one week of history, so it cannot be applied to newly connected substations without a warm-up. The routing decision is discrete, which makes the forecast slightly less smooth than that of a dense model at regime boundaries. Our benchmark covers temperate climates, and we have not tested tropical grids, where the seasonal pattern is very different. Finally, the larger memory footprint may matter for edge deployments inside substations.\n\n6.3 Future work\n\nWe plan to study expert choice routing, to add learned embeddings per substation so that new sites can borrow strength from similar ones, and to extend the horizon from one day to one week. We also want to use the router decisions as input to an anomaly detector, since a window that the router finds hard to place may signal a meter fault.\n\n7. Conclusion\n\nA sparse mixture-of-experts forecaster with a regime-aware router lowers load forecasting error by 11.4 percent against a dense transformer at equal compute, with the largest gains on holidays and heat waves. The experts specialize in ways that match operational intuition, which makes the model easier to trust.\n\nReferences\n\n[1] A. Lindqvist and R. Okonkwo. Seasonal decomposition methods for regional demand. Journal of Energy Statistics, 2017.\n[2] M. Tanaka, P. Silva, and J. Brandt. Boosted trees for day-ahead load prediction. Proceedings of the Forecasting Systems Workshop, 2019.\n[3] H. Varga. Recurrent models for hourly demand under weather shocks. Applied Grid Analytics, 2020.\n[4] S. Moreau and D. Ito. Attention over long histories for utility load. Proceedings of the Smart Energy Conference, 2021.\n[5] K. Abara, L. Fischer, and N. Wu. Balanced routing in sparse expert networks. Transactions on Scalable Learning, 2022.\n[6] E. Petrov. Gated ensembles for multi-series forecasting. Journal of Time Series Methods, 2018.\n[7] C. Delacroix and T. Mensah. Holiday effects in national grid demand. Energy Policy Review, 2020."
-  },
-  {
-   "id": "soilnitrogen",
-   "title": "Cover Crops, No-Till and Microbial Nitrogen Cycling in a Wheat-Soybean Rotation",
-   "text": "Abstract\n\nNitrogen is the nutrient that most often limits crop yield, and much of the nitrogen applied as fertilizer is lost to groundwater and the atmosphere. Soil microbes control these losses through nitrification, denitrification, and biological fixation. We ran a four-year field study on 36 plots in a temperate wheat and soybean rotation to ask how cover cropping and reduced tillage change the microbial community and the nitrogen it processes. Plots with a cereal rye cover crop and no-till management had 31 percent lower nitrate leaching than conventionally tilled bare-fallow plots, while wheat yield stayed within 3 percent. Sequencing of the 16S ribosomal gene showed that the cover crop increased the abundance of bacteria carrying the nosZ gene, which converts nitrous oxide to harmless nitrogen gas. Nitrous oxide emissions fell by 24 percent. We conclude that management that feeds a diverse root-associated community can cut nitrogen losses without a yield penalty.\n\n1. Introduction\n\nModern agriculture depends on synthetic nitrogen fertilizer. Roughly half of the nitrogen applied to a field is taken up by the crop. The rest is either held in soil organic matter or lost. Nitrate is highly mobile in water and leaches below the root zone after heavy rain, polluting streams and drinking water. Nitrous oxide, a by-product of microbial processes, is a greenhouse gas with about 270 times the warming effect of carbon dioxide per molecule over a century.\n\nThree groups of microbes dominate the nitrogen cycle in arable soil. Nitrifiers oxidize ammonium to nitrite and then nitrate, which makes nitrogen more mobile. Denitrifiers reduce nitrate step by step, ending with nitrous oxide and finally dinitrogen. The last step is performed by the enzyme nitrous oxide reductase, encoded by the nosZ gene. Free-living and root-associated fixers convert atmospheric nitrogen to ammonium and add to soil stocks.\n\nCover crops are grown between cash crops to protect the soil. They scavenge residual nitrate in autumn, add organic carbon through roots and residues, and shape the community of microbes in the rhizosphere. No-till management leaves residues on the surface and avoids breaking up soil aggregates. Farmers adopt these practices for erosion control, but their effects on microbial nitrogen cycling are less well understood, especially over several years.\n\nWe tested two hypotheses. First, that a cereal rye cover crop combined with no-till lowers nitrate leaching relative to tilled bare fallow. Second, that the reduction is accompanied by a shift in the community toward organisms that complete denitrification, measured by the ratio of nosZ gene copies to genes for earlier steps.\n\n2. Study Site and Design\n\n2.1 Site\n\nThe experiment was located on a silt loam soil with 2.6 percent organic matter and a pH of 6.4. Mean annual rainfall at the site is 840 millimeters and the mean annual temperature is 9.8 degrees Celsius. The field had been under conventional corn and soybean for at least fifteen years before the experiment began.\n\n2.2 Treatments\n\nWe used a randomized complete block design with four treatments and nine replicate plots per treatment, for a total of 36 plots of 12 by 30 meters. The treatments were: conventional tillage with bare fallow, conventional tillage with a cereal rye cover crop, no-till with bare fallow, and no-till with a cereal rye cover crop. Wheat and soybean were grown in alternating years so that both crops appeared each year in half of the plots. Wheat received 120 kilograms of nitrogen per hectare as ammonium nitrate in two splits, and soybean received none. Rye was seeded at 90 kilograms per hectare within two weeks of harvest and terminated three weeks before planting.\n\n3. Methods\n\n3.1 Leaching\n\nNitrate leaching was measured with suction cup lysimeters installed at 90 centimeters depth, one per plot. Water was sampled weekly during drainage events from October to May. Nitrate concentration was determined by ion chromatography. Annual leaching was calculated by multiplying concentration by modeled drainage volume, which came from a daily water balance calibrated against soil moisture probes.\n\n3.2 Gas fluxes\n\nNitrous oxide fluxes were measured with static chambers twice per week during the growing season and weekly otherwise, with extra sampling for three days after each fertilizer application and after rain events above 15 millimeters. Gas samples were analyzed by gas chromatography with an electron capture detector. Cumulative emissions were computed by trapezoidal integration of the flux over each year.\n\n3.3 Soil sampling and DNA\n\nSoil cores were taken from the top 15 centimeters at four times each year: early spring, mid-summer, after harvest, and late autumn. Cores were sieved, and DNA was extracted from 0.25 gram subsamples using a bead-beating kit. We amplified the V4 region of the 16S ribosomal gene and sequenced on a short-read platform to a mean depth of 62,000 reads per sample. Reads were denoised into amplicon sequence variants. In parallel, we quantified the functional genes amoA, nirK, nirS, and nosZ by quantitative PCR, and the nifH gene as an indicator of fixation capacity.\n\n3.4 Statistics\n\nWe analyzed leaching, emissions, and yield with linear mixed models, with block and year as random effects and tillage and cover crop as fixed effects. Community composition was compared with permutational multivariate analysis of variance on Bray-Curtis distances. Differences were considered significant at a probability below 0.05, with correction for multiple testing using the Benjamini-Hochberg procedure.\n\n4. Results\n\n4.1 Nitrate leaching\n\nAcross four years, mean annual nitrate loss from conventional bare fallow plots was 38.6 kilograms of nitrogen per hectare. The no-till rye treatment lost 26.6 kilograms, a reduction of 31 percent. Cover cropping alone with conventional tillage reduced losses by 19 percent, and no-till alone by 8 percent, so the combined effect was somewhat larger than the sum of the parts. The reduction was strongest in the wet year, when autumn drainage was twice the average, and weakest in the dry year.\n\n4.2 Crop yield\n\nWheat yield in the no-till rye treatment averaged 5.9 tonnes per hectare, compared with 6.1 tonnes in conventional bare fallow, a difference of 3 percent that was not statistically significant. Soybean yield was unaffected. In the first year, however, rye before wheat did reduce yield by 7 percent, probably because the rye residue immobilized nitrogen early in the season. This penalty vanished by the third year as the soil organic matter pool built up.\n\n4.3 Nitrous oxide\n\nCumulative annual nitrous oxide emissions fell by 24 percent in the no-till rye treatment, from 2.9 to 2.2 kilograms of nitrogen per hectare. Most of the emission was concentrated in the two weeks after fertilizer application in spring. In bare fallow plots, a single rain event after fertilization produced a spike of up to 410 micrograms of nitrogen per square meter per hour, about three times higher than in the rye plots.\n\n4.4 Community composition\n\nThe cover crop had a greater effect on the bacterial community than tillage did. Cover cropping explained 14 percent of the variation in community composition, while tillage explained 6 percent. Rye plots were enriched in Bradyrhizobium relatives, Pseudomonas, and members of the Actinobacteria, which are typical of carbon-rich rhizospheres. Bare fallow plots were richer in Nitrososphaera-like ammonia oxidizers, in line with higher nitrate production.\n\n4.5 Functional genes\n\nCopies of nosZ per gram of soil were 1.8 times higher in rye plots than in bare plots. The ratio of nosZ to the sum of nirK and nirS, an index of complete denitrification potential, increased from 0.31 to 0.52. The amoA gene of ammonia-oxidizing bacteria was lower in rye plots by 22 percent in autumn. The nifH gene did not differ between treatments, so the effect on nitrogen inputs from fixation was small.\n\n4.6 Linking microbes and losses\n\nAcross plots, the nosZ ratio was negatively correlated with nitrous oxide emissions, with a correlation coefficient of minus 0.62. Autumn amoA abundance was positively correlated with nitrate leaching in the following winter, with a coefficient of 0.55. These correlations do not prove causation, but they point the same way as the mechanism described in the introduction.\n\n5. Discussion\n\n5.1 Why the combined treatment works\n\nThe cover crop acts in three ways. It takes up nitrate that would otherwise leach, with measured rye biomass nitrogen of 38 kilograms per hectare in the best year. It supplies root carbon that supports denitrifiers capable of completing the pathway. And it reduces the pool of ammonium available to nitrifiers in autumn. No-till supports these effects by keeping aggregates intact, which creates both aerobic and anaerobic microsites where different steps of the cycle can occur side by side, and by retaining residues that feed microbial biomass.\n\n5.2 Practical implications\n\nFor farmers, the early yield penalty is a real cost. We recommend lowering fertilizer rates only after the third year, once the immobilization effect has faded, and terminating the rye earlier in wet springs. Over four years the avoided nitrate loss is equivalent to about 12 kilograms of nitrogen per hectare per year, which has both environmental and economic value. The reduction in nitrous oxide is equal to roughly 0.3 tonnes of carbon dioxide equivalent per hectare per year.\n\n5.3 Limitations\n\nThe study was carried out at one site with one soil type, and weather varied across the four years. Lysimeters sample a small volume of soil, and spatial variability in drainage may inflate uncertainty. Amplicon sequencing reveals who is present, not who is active, so we cannot rule out that gene abundance misses changes in expression. Finally, we did not measure ammonia volatilization, which could offset some of the benefit.\n\n5.4 Future work\n\nWe plan to measure transcripts of nosZ, to test legume and mixed cover crop species, and to extend the study to a sandy soil where leaching risk is higher. We also intend to use isotope tracing with labeled fertilizer to follow the fate of nitrogen directly.\n\n6. Conclusion\n\nA cereal rye cover crop with no-till management lowered nitrate leaching by 31 percent and nitrous oxide emissions by 24 percent over four years, with no significant effect on wheat yield. The effect was linked to a community shift toward complete denitrifiers carrying nosZ.\n\nReferences\n\n[1] B. Haldane and F. Osei. Fertilizer nitrogen use efficiency in temperate cereals. Soil Nutrient Reports, 2016.\n[2] R. Castellanos. Nitrous oxide from agricultural soils: sources and sinks. Journal of Environmental Gases, 2018.\n[3] Y. Nakamura, G. Berg, and A. Idowu. The nosZ gene and complete denitrification. Microbial Ecology Letters, 2019.\n[4] T. Kowalski. Winter cover crops and drainage losses. Agronomy Field Studies, 2020.\n[5] P. Rahman and I. Dubois. Tillage effects on soil aggregates and microbial habitat. Soil Structure Quarterly, 2017.\n[6] J. Ferreira. Amplicon sequence variants for soil bacteria. Methods in Soil Biology, 2021."
-  },
-  {
-   "id": "siteclip",
-   "title": "SiteClip: Differentially Private Federated Learning for Chest Radiographs",
-   "text": "Abstract\n\nHospitals hold medical images that could train better diagnostic models, but privacy law and institutional policy forbid pooling them in one place. Federated learning lets each hospital train locally and share only model updates. Updates can still leak information about patients, so formal protection is needed. We study federated training of a chest radiograph classifier across seven hospitals with differential privacy applied to the updates. We propose adaptive clipping with per-site noise calibration, which we call SiteClip. With a privacy budget of epsilon equal to 4, SiteClip reaches a mean area under the ROC curve of 0.891, compared with 0.857 for standard differentially private federated averaging, and 0.912 for non-private federated training. A membership inference attack succeeds on 51.3 percent of cases against SiteClip, close to chance, versus 63.8 percent for the non-private model. We discuss the effect of data heterogeneity across sites and give practical advice for deployment.\n\n1. Introduction\n\nDeep learning models for medical imaging need large and varied datasets. A model trained at a single hospital often fails at another, because scanners, protocols, and patient populations differ. Combining data from many sites would help, but sharing images across institutions raises legal and ethical barriers. Regulations in many countries restrict transfer of identifiable health data, and hospitals are reluctant to lose control of it.\n\nFederated learning offers a way out. In the most common scheme, federated averaging, a coordinating server sends the current model to each hospital. Each hospital trains for a few local epochs on its own data and returns the updated weights. The server averages the weights, weighted by dataset size, and starts the next round. Raw images never leave the hospital.\n\nYet model updates are not harmless. Researchers have shown that gradients can be inverted to reconstruct training images, and that attackers can infer whether a given patient was in the training set. Differential privacy gives a mathematical guarantee against such attacks. It works by clipping the size of each contribution and adding random noise, so that the output is nearly the same whether or not any one person is included. The cost is lower accuracy, and the cost is usually worst when sites are small or very different from each other.\n\nThis paper asks how to keep most of the accuracy while giving a meaningful privacy guarantee in a realistic multi-hospital setting. We make three contributions. We design SiteClip, which sets the clipping bound for each site from the observed distribution of update norms rather than a fixed constant. We analyze its privacy cost using a moments accountant. And we evaluate it on seven real hospital datasets with different sizes and case mixes.\n\n2. Background\n\n2.1 Federated averaging\n\nIn round t, the server selects a set of sites and sends them the global weights. Site k runs stochastic gradient descent on its local data for E epochs and returns the difference between its new weights and the global weights. The server computes the weighted mean of these differences and adds it to the global model.\n\n2.2 Differential privacy\n\nA randomized mechanism is epsilon-delta differentially private if its output distribution changes by at most a factor of e to the epsilon, plus a small slack delta, when one record is added or removed. In deep learning, the standard recipe clips each example gradient to a fixed norm and adds Gaussian noise scaled to that norm. A moments accountant tracks how the privacy loss accumulates across many steps. In our setting we use record-level privacy at each hospital: the guarantee protects any single patient image from being identified through the shared updates.\n\n2.3 Heterogeneity\n\nHospitals differ in the proportion of positive cases, in image quality, and in sample size. Our smallest site has 2,100 images and our largest has 31,400. When local data is very different from the global distribution, local updates drift apart, and averaging them is less effective. Noise adds to this problem, since a small site must add the same noise per step but contributes fewer samples to reduce its effect.\n\n3. Method\n\n3.1 Adaptive clipping\n\nFixed clipping needs a good guess for the bound. If it is too small, useful signal is cut off. If too large, the noise, which scales with the bound, swamps the signal. SiteClip lets each site estimate the median of its per-example gradient norms using a differentially private quantile estimate, which costs a small part of the privacy budget. The clipping bound for the next round is set to this median, multiplied by a constant of 1.2 that we found to work well across all sites. As training progresses and gradients shrink, the bound shrinks too, and so does the noise.\n\n3.2 Per-site noise calibration\n\nStandard methods use the same noise multiplier at every site. We instead choose each site noise multiplier so that all sites reach the same target epsilon at the end of training, given their own sampling rate. Sites with large datasets have a lower sampling rate per batch and gain stronger privacy for free from subsampling, so they can use a smaller multiplier. Small sites need a larger multiplier. By calibrating each site separately, the large sites contribute cleaner updates, and the overall model improves.\n\n3.3 Privacy accounting\n\nWe track privacy loss with a moments accountant that composes the per-step Gaussian mechanism with subsampling amplification. The final guarantee is stated for the combination of the training steps at one site. Because the data of different sites are disjoint, the guarantee for a patient depends only on the site where that patient was treated. We fix delta to one over ten times the local dataset size.\n\n3.4 Model and training\n\nThe classifier is a DenseNet with 121 layers, pretrained on natural images and fine-tuned for 14 thoracic findings. Group normalization replaces batch normalization, since batch statistics are incompatible with per-example clipping. We run 80 communication rounds with two local epochs per round, a local learning rate of 0.01, and a local batch size of 64. All seven sites take part in every round.\n\n4. Experimental Setup\n\n4.1 Datasets\n\nThe seven datasets come from hospitals in three regions. Together they hold 118,000 frontal chest radiographs with labels extracted from reports and checked by radiologists on a sample. The prevalence of cardiomegaly varies from 8 percent at one site to 27 percent at another. We hold out 10 percent of each site for testing, and report the average of the per-site area under the receiver operating characteristic curve, averaged also over the 14 findings.\n\n4.2 Baselines\n\nWe compare four settings. Centralized training pools all images and serves as an upper bound. Non-private federated averaging shares updates without noise. DP-FedAvg uses a fixed clipping bound of 1.0 and a single noise multiplier across sites. Local-only training lets each hospital train alone, with no sharing.\n\n4.3 Privacy attacks\n\nTo measure practical leakage, we run a membership inference attack based on the loss of the model on each candidate image. The attacker is given a balanced set of members and non-members and tries to tell them apart. An attack accuracy of 50 percent means no leakage. We also run a gradient inversion attack on single-image updates and assess reconstruction quality by structural similarity.\n\n5. Results\n\n5.1 Utility\n\nCentralized training reaches a mean AUC of 0.924. Non-private federated averaging reaches 0.912, so federation alone costs about 1.2 points. Local-only training averages only 0.846, showing the value of sharing. At epsilon equal to 4, DP-FedAvg reaches 0.857 and SiteClip reaches 0.891, so SiteClip recovers about 62 percent of the accuracy that standard private training loses relative to the non-private federated model. At epsilon equal to 1, SiteClip reaches 0.862 while DP-FedAvg falls to 0.801.\n\n5.2 Per-site effects\n\nThe gain is not uniform. The smallest site, with 2,100 images, gains 0.047 AUC over DP-FedAvg, while the largest site gains 0.021. Small sites benefit most because they would otherwise rely on a noisy model, and the global model is improved by cleaner updates from the large sites. Still, every one of the seven sites outperforms its local-only model under SiteClip.\n\n5.3 Privacy attacks\n\nThe membership inference attack reaches 63.8 percent accuracy against the non-private federated model, which is clear leakage. Against DP-FedAvg at epsilon equal to 4 it reaches 52.0 percent, and against SiteClip at the same epsilon 51.3 percent, which is close to chance. Gradient inversion produced recognizable chest outlines from non-private single-image updates, with a structural similarity of 0.71. Under SiteClip the similarity fell to 0.12, which is indistinguishable from noise.\n\n5.4 Ablations\n\nUsing adaptive clipping without per-site calibration gives an AUC of 0.874. Using per-site calibration with a fixed clipping bound gives 0.879. Combining both gives 0.891, so the two parts are complementary. Replacing the median with the 90th percentile of norms as the clipping bound reduces the AUC to 0.881 because noise rises. Spending more than 10 percent of the privacy budget on the quantile estimate lowers accuracy without improving the bound.\n\n5.5 Communication cost\n\nSiteClip adds one extra scalar per round for the private quantile estimate, so communication cost is unchanged. Each round transfers 28 megabytes per site in each direction, and 80 rounds take about 14 hours with our hardware.\n\n6. Discussion\n\n6.1 Choosing epsilon\n\nValues of epsilon below 2 are considered strong, while values above 10 give weak guarantees on paper. We report results at 4 because it balanced usable accuracy and measurable resistance to attacks. Hospitals should involve their ethics boards in choosing the target, since the right value depends on the sensitivity of the data and the risk tolerance of the institution.\n\n6.2 Limitations\n\nOur guarantee is at record level and does not cover a patient with many images, which is common in hospital archives. Extending to patient-level privacy would require larger noise. We assumed all sites participate in every round, but in practice sites drop out. The labels are extracted from reports and carry noise of their own. Finally, the membership inference attack we used is only one possible attack, and low success does not replace the formal guarantee.\n\n6.3 Deployment advice\n\nWe suggest that sites agree on a common preprocessing pipeline before training, because differences in image normalization hurt more than noise. Sites should log their privacy spending and stop training when the budget is exhausted. Monitoring per-site validation scores each round helps spot a site whose data has drifted.\n\n7. Conclusion\n\nAdaptive clipping and per-site noise calibration let federated hospitals train a chest radiograph classifier with a formal privacy guarantee and an AUC within 2.1 points of non-private training at epsilon equal to 4.\n\nReferences\n\n[1] V. Haddad and S. Lindgren. Domain shift in chest radiograph classifiers across institutions. Journal of Clinical Imaging Informatics, 2019.\n[2] O. Banerjee, M. Costa, and L. Weiss. Communication-efficient learning from decentralized clinical data. Proceedings of the Health Learning Symposium, 2018.\n[3] Q. Zhang and A. Mbeki. Gradient inversion of medical image updates. Transactions on Private Machine Learning, 2020.\n[4] D. Rosenthal. Moments accounting for subsampled mechanisms. Journal of Privacy Engineering, 2018.\n[5] N. Yamada, C. Ortega, and F. Hale. Adaptive clipping in private federated optimization. Proceedings of the Secure Learning Workshop, 2021.\n[6] I. Petersen. Membership inference on diagnostic networks. Medical Data Security Review, 2022."
-  }
- ],
- "questions": [
-  {
-   "doc_id": "gridmoe",
-   "question": "How many experts does each mixture-of-experts block contain?",
-   "expected_substrings": [
-    "sixteen experts"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "How much did GridMoE reduce error compared with the dense transformer?",
-   "expected_substrings": [
-    "11.4 percent"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "What weight is given to the load balancing loss during the first epochs?",
-   "expected_substrings": [
-    "0.05 during the first ten epochs"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "What is the capacity factor and what does it mean?",
-   "expected_substrings": [
-    "capacity factor of 1.25"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "Which experts handle weekday morning commuting ramps?",
-   "expected_substrings": [
-    "Experts 3 and 11"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "How many parameters are active for a single forecast?",
-   "expected_substrings": [
-    "only 38 million are active"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "What optimizer and learning rate were used for training?",
-   "expected_substrings": [
-    "AdamW optimizer, a peak learning rate of 0.0004"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "What happens to MAPE when the calendar features are removed from the router?",
-   "expected_substrings": [
-    "raises the MAPE from 3.7 to 3.95"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "How long is the input history window used for prediction?",
-   "expected_substrings": [
-    "previous 168 hourly values"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "How accurate was the model on public holiday weeks?",
-   "expected_substrings": [
-    "4.6 percent while the dense transformer reaches 6.1"
-   ]
-  },
-  {
-   "doc_id": "gridmoe",
-   "question": "What are the limitations for new substations?",
-   "expected_substrings": [
-    "cannot be applied to newly connected substations"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "How much did nitrate leaching fall under no-till with rye?",
-   "expected_substrings": [
-    "reduction of 31 percent"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "What gene converts nitrous oxide to nitrogen gas?",
-   "expected_substrings": [
-    "nosZ"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "What depth were the lysimeters installed at?",
-   "expected_substrings": [
-    "90 centimeters depth"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "How many plots were in the experiment and how were they arranged?",
-   "expected_substrings": [
-    "36 plots of 12 by 30 meters"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "Did the cover crop hurt wheat yield?",
-   "expected_substrings": [
-    "5.9 tonnes per hectare"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "Why was yield lower in the first year?",
-   "expected_substrings": [
-    "immobilized nitrogen early in the season"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "By how much did nitrous oxide emissions fall?",
-   "expected_substrings": [
-    "from 2.9 to 2.2 kilograms"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "How much more nosZ was in rye plots?",
-   "expected_substrings": [
-    "1.8 times higher in rye plots"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "What was the correlation between the nosZ ratio and nitrous oxide emissions?",
-   "expected_substrings": [
-    "minus 0.62"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "How much nitrogen fertilizer did wheat receive?",
-   "expected_substrings": [
-    "120 kilograms of nitrogen per hectare"
-   ]
-  },
-  {
-   "doc_id": "soilnitrogen",
-   "question": "What soil texture and organic matter does the site have?",
-   "expected_substrings": [
-    "silt loam soil with 2.6 percent organic matter"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "What AUC does SiteClip reach at epsilon 4?",
-   "expected_substrings": [
-    "SiteClip reaches 0.891"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "How accurate is the membership inference attack against SiteClip?",
-   "expected_substrings": [
-    "51.3 percent"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "How is the clipping bound chosen in each round?",
-   "expected_substrings": [
-    "median of its per-example gradient norms"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "How large is the smallest hospital dataset?",
-   "expected_substrings": [
-    "2,100 images"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "Why is group normalization used instead of batch normalization?",
-   "expected_substrings": [
-    "batch statistics are incompatible with per-example clipping"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "How many communication rounds were run?",
-   "expected_substrings": [
-    "80 communication rounds"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "How much data is sent per round?",
-   "expected_substrings": [
-    "28 megabytes per site"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "What happened to gradient inversion quality under SiteClip?",
-   "expected_substrings": [
-    "fell to 0.12"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "What fraction of the privacy budget should the quantile estimate use?",
-   "expected_substrings": [
-    "more than 10 percent of the privacy budget"
-   ]
-  },
-  {
-   "doc_id": "siteclip",
-   "question": "What is the model architecture?",
-   "expected_substrings": [
-    "DenseNet with 121 layers"
-   ]
-  }
- ]
+  "documents": [
+    {
+      "id": "gridmoe",
+      "title": "Sparse Mixture-of-Experts for Hourly Grid Load Forecasting",
+      "text": "Abstract\n\nShort-term electricity load forecasting is hard because demand follows several overlapping rhythms at once: a daily cycle, a weekly cycle, a seasonal cycle, and sudden shifts caused by weather and holidays. We present GridMoE, a sparse mixture-of-experts forecaster for hourly load on regional power grids. A small learned router sends each input window to two of sixteen expert networks, so only a fraction of the parameters run for any one forecast. On a benchmark of 212 substations over six years, GridMoE reduces the mean absolute percentage error by 11.4 percent compared with a dense transformer of equal compute cost. The gains are largest on holiday weeks and during heat waves, where a single dense model tends to average over very different regimes. We also show that the router learns interpretable specializations, with one group of experts handling weekday commuting peaks and another handling weekend and holiday profiles.\n\n1. Introduction\n\nGrid operators must decide each day how much generation to schedule for the next twenty-four hours. If the forecast is too low, they must buy expensive emergency power. If it is too high, they waste fuel and money. Even a small improvement in accuracy translates into large savings, because the baseline cost of balancing a national grid is measured in hundreds of millions of dollars per year.\n\nClassical approaches such as seasonal ARIMA and exponential smoothing work well when the series is stable. They struggle when demand changes character, for example when a cold snap drives heating load or when a public holiday empties offices. Deep learning models, especially transformers, have improved accuracy by learning from many substations at once. However, a single dense network must use the same weights for every situation. A weekday in July and a holiday in January look very different, yet the dense model must represent both with one set of parameters.\n\nMixture-of-experts models address this tension. They contain many specialist sub-networks and a router that decides which specialists to use for each input. Because only a few experts are active at a time, the total parameter count can grow without a matching growth in compute. Earlier work applied this idea to language modeling. In this paper we adapt it to numeric time series, where the inputs are continuous windows rather than discrete tokens, and where calendar and weather covariates carry strong signal about which regime is active.\n\nOur contributions are as follows. First, we describe a router that takes both the recent load window and calendar features as input, which we call the regime-aware router. Second, we introduce a load balancing loss that is tuned for slowly varying signals, so that no expert is starved of training data. Third, we report a large benchmark study and an analysis of what the experts learn.\n\n2. Related Work\n\nStatistical forecasting of load has a long history. Seasonal ARIMA models decompose a series into trend, seasonal, and residual parts and fit each with a linear model. Gradient boosted trees with lagged features became a strong baseline in public forecasting competitions because they handle calendar variables naturally. Recurrent networks, in particular long short-term memory models, were the first deep models to beat those baselines on load data. More recently, attention-based models have taken over, since they can look at long histories without the vanishing gradient problem.\n\nSparse expert models were introduced to scale language models. The key technical issue is that a naive router tends to collapse, sending almost every input to the same few experts. Auxiliary losses that penalize imbalance are the standard remedy. A second line of work uses expert choice routing, in which experts pick tokens rather than tokens picking experts. We use token choice with a top-two rule because it gives each forecast a smooth blend of two specialists.\n\nFor time series, mixture models have appeared in the form of gated ensembles of recurrent networks. Those models route at the level of an entire series, not per window, and the experts are small. Our approach routes every window independently and uses full transformer blocks as experts.\n\n3. Method\n\n3.1 Problem setup\n\nWe forecast the next 24 hourly values of load for a substation, given the previous 168 hourly values, which is exactly one week of history. Each input window is accompanied by calendar features: hour of day, day of week, a holiday flag, and the day of year encoded as sine and cosine pairs. Weather features, namely temperature and humidity forecasts for the next 24 hours, are provided when available.\n\n3.2 Architecture\n\nThe backbone is a transformer encoder with six layers and a hidden size of 256. In every second layer, the feed-forward block is replaced by a mixture-of-experts block. Each such block contains sixteen experts, and each expert is a two-layer feed-forward network with a hidden size of 1024. The remaining layers use ordinary dense feed-forward blocks.\n\n3.3 Regime-aware router\n\nThe router is a single linear layer followed by a softmax over the sixteen experts. Unlike standard routers that look only at the hidden state of one position, our router takes the mean of the hidden states over the window, concatenated with the embedded calendar features. We choose the top two experts and renormalize their weights so that they sum to one. The output of the block is the weighted sum of the two expert outputs. Because the router sees calendar features directly, it can learn that a holiday flag should send the window to a different pair of experts than a normal weekday.\n\n3.4 Load balancing loss\n\nWithout any constraint, the router sends most windows to three or four experts. We add an auxiliary loss equal to the number of experts times the dot product of two vectors. The first vector holds the fraction of windows assigned to each expert and the second holds the mean router probability for each expert. This loss is minimized when both are uniform. Standard practice weights the auxiliary term by 0.01. For load data we found that a larger weight of 0.05 during the first ten epochs, decayed linearly to 0.01, works better, because the signal is so smooth that early router decisions otherwise lock in too quickly.\n\n3.5 Training\n\nWe train with the AdamW optimizer, a peak learning rate of 0.0004, a weight decay of 0.01, and a batch size of 128 windows. The learning rate follows a cosine schedule with a warmup of 1500 steps. Training runs for 60 epochs on four GPUs and takes about nine hours. The loss is the mean absolute error on the normalized load, and we apply dropout of 0.1 inside the experts. We clip gradient norms at 1.0 to avoid instabilities in the router.\n\n4. Experiments\n\n4.1 Data\n\nThe benchmark contains hourly load from 212 substations belonging to three regional operators, covering six years. We use the first four years for training, the fifth year for validation, and the sixth year for testing. Substations vary widely in size, from rural feeders serving a few hundred homes to urban stations serving whole districts. We normalize each substation separately using the mean and standard deviation of its training period. Missing values, which make up 0.7 percent of the data, are filled by linear interpolation for gaps shorter than six hours, and windows with longer gaps are discarded.\n\n4.2 Baselines\n\nWe compare against five baselines. The first is seasonal naive, which repeats the value from exactly one week earlier. The second is seasonal ARIMA fitted per substation. The third is a gradient boosted tree model with 48 lagged inputs and calendar features. The fourth is a long short-term memory network with two layers and 512 hidden units. The fifth is a dense transformer that has the same number of active parameters per forecast as GridMoE, so that the comparison is fair in terms of compute.\n\n4.3 Metrics\n\nOur main metric is the mean absolute percentage error, or MAPE, averaged over all substations and all forecast hours in the test year. We also report the root mean squared error on the normalized scale and the peak error, defined as the absolute error at the hour of daily maximum load, since peaks drive the cost of scheduling.\n\n4.4 Implementation details\n\nAll models are implemented in PyTorch. For the mixture-of-experts layers we use a capacity factor of 1.25, meaning that each expert can process up to 25 percent more windows than a perfectly even split would give it. Windows that overflow an expert are passed through the residual connection unchanged. During inference we turn off the capacity limit. Random seeds are fixed, and every number in this paper is the mean over five training runs.\n\n5. Results\n\n5.1 Overall accuracy\n\nSeasonal naive reaches a MAPE of 6.9 percent. Seasonal ARIMA improves this to 5.8 percent. The gradient boosted tree model reaches 4.9 percent and the long short-term memory network 4.6 percent. The dense transformer reaches 4.2 percent. GridMoE achieves 3.7 percent, a relative reduction of 11.4 percent compared with the dense transformer at equal active compute. The root mean squared error on the normalized scale follows the same ordering, with GridMoE at 0.213 and the dense transformer at 0.241.\n\n5.2 Holidays and extreme weather\n\nThe advantage of the mixture-of-experts model grows on difficult days. On the 14 public holiday weeks in the test year, GridMoE achieves a MAPE of 4.6 percent while the dense transformer reaches 6.1 percent. During the three heat waves, defined as at least two consecutive days above 35 degrees Celsius, the gap is 5.2 percent against 7.0 percent. We attribute this to the fact that these regimes are rare in the training data, and a dense model trades them away to fit the common regime well, while a routed model can dedicate capacity to them.\n\n5.3 Peak error\n\nFor peak hours, GridMoE reduces the mean peak error from 5.9 percent to 5.1 percent relative to the dense model. Operators care most about this number because the peak sets how much expensive standby capacity must be reserved.\n\n5.4 Ablations\n\nRemoving the calendar features from the router raises the MAPE from 3.7 to 3.95 percent, so the regime-aware design is worth about a quarter of a percentage point. Using eight experts instead of sixteen gives 3.85 percent, and using thirty-two experts gives 3.72 percent, which shows diminishing returns beyond sixteen. Using a top-one router instead of top-two raises the error to 3.9 percent and makes the forecasts visibly jumpy at the boundaries between regimes. Keeping the standard auxiliary weight of 0.01 from the start rather than the warm schedule leaves two experts almost unused and raises the error to 3.82 percent.\n\n5.5 Efficiency\n\nAlthough GridMoE has 148 million parameters in total, only 38 million are active for a single forecast. A forward pass for a batch of 128 windows takes 21 milliseconds on a single GPU, compared with 19 milliseconds for the dense model of equal active size. Memory use is higher, at 2.3 gigabytes against 0.9 gigabytes, because all experts must be resident.\n\n6. Discussion\n\n6.1 What the experts learn\n\nWe examined which experts are chosen for which windows. Experts 3 and 11 are chosen for about 70 percent of weekday windows between 07:00 and 09:00, matching the morning commuting ramp. Experts 5 and 14 dominate on Sundays and public holidays. A fifth group, experts 2 and 8, becomes active when the temperature forecast exceeds 30 degrees, which corresponds to air conditioning load. No single expert is dedicated to one regime alone, which reflects the top-two blend, but the specialization is clear enough to be useful when explaining forecasts to operators.\n\n6.2 Limitations\n\nThe model needs at least one week of history, so it cannot be applied to newly connected substations without a warm-up. The routing decision is discrete, which makes the forecast slightly less smooth than that of a dense model at regime boundaries. Our benchmark covers temperate climates, and we have not tested tropical grids, where the seasonal pattern is very different. Finally, the larger memory footprint may matter for edge deployments inside substations.\n\n6.3 Future work\n\nWe plan to study expert choice routing, to add learned embeddings per substation so that new sites can borrow strength from similar ones, and to extend the horizon from one day to one week. We also want to use the router decisions as input to an anomaly detector, since a window that the router finds hard to place may signal a meter fault.\n\n7. Conclusion\n\nA sparse mixture-of-experts forecaster with a regime-aware router lowers load forecasting error by 11.4 percent against a dense transformer at equal compute, with the largest gains on holidays and heat waves. The experts specialize in ways that match operational intuition, which makes the model easier to trust.\n\n8. Appendix\n\n8.1 Training and checkpoint details\n\nRouter weights are initialized from a normal distribution with a standard deviation of 0.02, and expert weights use the same initialization as the dense layers. We evaluate on the validation year after every epoch and keep the checkpoint with the lowest validation error. Across the five runs the best checkpoint was found between epoch 52 and epoch 58. A full training run uses about 31 kilowatt hours of electricity on our cluster, so the five runs together consume roughly 155 kilowatt hours.\n\n8.2 Sensitivity to the history length\n\nWe varied the length of the input history while keeping everything else fixed. With only 72 hours of history, GridMoE reaches a MAPE of 4.1 percent. With the default setting it reaches 3.7 percent, and with 336 hours, which is two weeks, it reaches 3.68 percent. The tiny gain from the longer window does not justify doubling the input size, so we keep one week. Shorter histories hurt most on Mondays, because the previous weekend is then the only recent sample of that day type.\n\n8.3 Robustness to weather forecast error\n\nWeather inputs in operation are forecasts, not measurements. We perturbed the temperature forecast with Gaussian noise whose standard deviation was 2 degrees Celsius. The MAPE of GridMoE rose from 3.7 to 3.9 percent, while the dense transformer rose from 4.2 to 4.6 percent. The routed model is therefore somewhat less sensitive to bad weather input, probably because the calendar features give the router a second signal that does not depend on the forecast.\n\n8.4 Results by operator and by substation size\n\nThe three regional operators differ in climate and customer mix. GridMoE reaches a MAPE of 3.4 percent for operator A, 3.9 percent for operator B and 3.8 percent for operator C. By substation size, the small rural feeders have a MAPE of 5.1 percent, the medium stations 3.6 percent and the large urban stations 2.9 percent. Small feeders are noisy because a single large customer switching on a machine can move the whole curve.\n\n8.5 Field pilot\n\nWe ran a ninety day pilot with one operator on 40 substations during the autumn. The operator compared the cost of the reserve capacity it booked using our forecasts against the cost based on its existing gradient boosted tree system. Reserve cost fell by 2.8 percent over the pilot, which the operator estimated to be worth about 410 thousand dollars per year at the scale of the full network. Operators asked for a short explanation with each forecast, which led us to display the two experts chosen by the router and their weights.\n\n8.6 Reproducibility\n\nThe training configuration and the list of substation identifiers used in each split are available from the authors on request. Raw load data cannot be shared because of agreements with the operators, but we provide a synthetic generator that reproduces the daily, weekly and seasonal structure of the real data.\n\nReferences\n\n[1] A. Lindqvist and R. Okonkwo. Seasonal decomposition methods for regional demand. Journal of Energy Statistics, 2017.\n[2] M. Tanaka, P. Silva, and J. Brandt. Boosted trees for day-ahead load prediction. Proceedings of the Forecasting Systems Workshop, 2019.\n[3] H. Varga. Recurrent models for hourly demand under weather shocks. Applied Grid Analytics, 2020.\n[4] S. Moreau and D. Ito. Attention over long histories for utility load. Proceedings of the Smart Energy Conference, 2021.\n[5] K. Abara, L. Fischer, and N. Wu. Balanced routing in sparse expert networks. Transactions on Scalable Learning, 2022.\n[6] E. Petrov. Gated ensembles for multi-series forecasting. Journal of Time Series Methods, 2018.\n[7] C. Delacroix and T. Mensah. Holiday effects in national grid demand. Energy Policy Review, 2020.\n[8] J. Eriksen and B. Nwosu. Learning rate warmup for sparse expert transformers. Proceedings of the Conference on Scalable Learning, 2022.\n[9] L. Haas, T. Ndlovu, and P. Moretti. Peak error in day-ahead load scheduling. Journal of Power Operations, 2019.\n[10] R. Dasgupta and C. Alvarez. Dense transformers versus sparse experts at equal compute. Transactions on Scalable Learning, 2023.\n[11] F. Yilmaz. Number of experts and diminishing returns in mixture models. Journal of Machine Intelligence Methods, 2021.\n[12] A. Kovacs and M. Oyelaran. Calendar features for hourly electricity demand. Energy Policy Review, 2018.\n[13] S. Bianchi, K. Huang, and D. Roy. Heat waves and air conditioning load in temperate grids. Applied Grid Analytics, 2021.\n[14] G. Ivanova. Interpretable routing decisions in expert networks. Proceedings of the Workshop on Explainable Forecasting, 2023.\n[15] W. Adeyemi and N. Larsen. Input window length for hourly load forecasting with attention. Proceedings of the Smart Energy Conference, 2022.\n[16] H. Sato and E. Cohen. Substation level demand forecasting for newly connected sites. Journal of Energy Statistics, 2020.\n[17] P. Mwangi and O. Fabre. Load balancing loss weight schedules for mixture-of-experts. Transactions on Scalable Learning, 2023.\n[18] T. Reyes. Holiday week forecasting error in national grids. Energy Policy Review, 2017.\n[19] J. Novak and Z. Abdi. AdamW weight decay and gradient clipping in router training. Proceedings of the Conference on Scalable Learning, 2021.\n[20] B. Tran. Capacity factor and token overflow in expert layers. Journal of Machine Intelligence Methods, 2022.\n[21] C. Osei and D. Lund. Mean absolute percentage error as a metric for load forecasts. Journal of Energy Statistics, 2016.\n[22] K. Petersson. Electricity use of deep learning training runs. Green Computing Letters, 2022."
+    },
+    {
+      "id": "soilnitrogen",
+      "title": "Cover Crops, No-Till and Microbial Nitrogen Cycling in a Wheat-Soybean Rotation",
+      "text": "Abstract\n\nNitrogen is the nutrient that most often limits crop yield, and much of the nitrogen applied as fertilizer is lost to groundwater and the atmosphere. Soil microbes control these losses through nitrification, denitrification, and biological fixation. We ran a four-year field study on 36 plots in a temperate wheat and soybean rotation to ask how cover cropping and reduced tillage change the microbial community and the nitrogen it processes. Plots with a cereal rye cover crop and no-till management had 31 percent lower nitrate leaching than conventionally tilled bare-fallow plots, while wheat yield stayed within 3 percent. Sequencing of the 16S ribosomal gene showed that the cover crop increased the abundance of bacteria carrying the nosZ gene, which converts nitrous oxide to harmless nitrogen gas. Nitrous oxide emissions fell by 24 percent. We conclude that management that feeds a diverse root-associated community can cut nitrogen losses without a yield penalty.\n\n1. Introduction\n\nModern agriculture depends on synthetic nitrogen fertilizer. Roughly half of the nitrogen applied to a field is taken up by the crop. The rest is either held in soil organic matter or lost. Nitrate is highly mobile in water and leaches below the root zone after heavy rain, polluting streams and drinking water. Nitrous oxide, a by-product of microbial processes, is a greenhouse gas with about 270 times the warming effect of carbon dioxide per molecule over a century.\n\nThree groups of microbes dominate the nitrogen cycle in arable soil. Nitrifiers oxidize ammonium to nitrite and then nitrate, which makes nitrogen more mobile. Denitrifiers reduce nitrate step by step, ending with nitrous oxide and finally dinitrogen. The last step is performed by the enzyme nitrous oxide reductase, encoded by the nosZ gene. Free-living and root-associated fixers convert atmospheric nitrogen to ammonium and add to soil stocks.\n\nCover crops are grown between cash crops to protect the soil. They scavenge residual nitrate in autumn, add organic carbon through roots and residues, and shape the community of microbes in the rhizosphere. No-till management leaves residues on the surface and avoids breaking up soil aggregates. Farmers adopt these practices for erosion control, but their effects on microbial nitrogen cycling are less well understood, especially over several years.\n\nWe tested two hypotheses. First, that a cereal rye cover crop combined with no-till lowers nitrate leaching relative to tilled bare fallow. Second, that the reduction is accompanied by a shift in the community toward organisms that complete denitrification, measured by the ratio of nosZ gene copies to genes for earlier steps.\n\n2. Study Site and Design\n\n2.1 Site\n\nThe experiment was located on a silt loam soil with 2.6 percent organic matter and a pH of 6.4. Mean annual rainfall at the site is 840 millimeters and the mean annual temperature is 9.8 degrees Celsius. The field had been under conventional corn and soybean for at least fifteen years before the experiment began.\n\n2.2 Treatments\n\nWe used a randomized complete block design with four treatments and nine replicate plots per treatment, for a total of 36 plots of 12 by 30 meters. The treatments were: conventional tillage with bare fallow, conventional tillage with a cereal rye cover crop, no-till with bare fallow, and no-till with a cereal rye cover crop. Wheat and soybean were grown in alternating years so that both crops appeared each year in half of the plots. Wheat received 120 kilograms of nitrogen per hectare as ammonium nitrate in two splits, and soybean received none. Rye was seeded at 90 kilograms per hectare within two weeks of harvest and terminated three weeks before planting.\n\n3. Methods\n\n3.1 Leaching\n\nNitrate leaching was measured with suction cup lysimeters installed at 90 centimeters depth, one per plot. Water was sampled weekly during drainage events from October to May. Nitrate concentration was determined by ion chromatography. Annual leaching was calculated by multiplying concentration by modeled drainage volume, which came from a daily water balance calibrated against soil moisture probes.\n\n3.2 Gas fluxes\n\nNitrous oxide fluxes were measured with static chambers twice per week during the growing season and weekly otherwise, with extra sampling for three days after each fertilizer application and after rain events above 15 millimeters. Gas samples were analyzed by gas chromatography with an electron capture detector. Cumulative emissions were computed by trapezoidal integration of the flux over each year.\n\n3.3 Soil sampling and DNA\n\nSoil cores were taken from the top 15 centimeters at four times each year: early spring, mid-summer, after harvest, and late autumn. Cores were sieved, and DNA was extracted from 0.25 gram subsamples using a bead-beating kit. We amplified the V4 region of the 16S ribosomal gene and sequenced on a short-read platform to a mean depth of 62,000 reads per sample. Reads were denoised into amplicon sequence variants. In parallel, we quantified the functional genes amoA, nirK, nirS, and nosZ by quantitative PCR, and the nifH gene as an indicator of fixation capacity.\n\n3.4 Statistics\n\nWe analyzed leaching, emissions, and yield with linear mixed models, with block and year as random effects and tillage and cover crop as fixed effects. Community composition was compared with permutational multivariate analysis of variance on Bray-Curtis distances. Differences were considered significant at a probability below 0.05, with correction for multiple testing using the Benjamini-Hochberg procedure.\n\n4. Results\n\n4.1 Nitrate leaching\n\nAcross four years, mean annual nitrate loss from conventional bare fallow plots was 38.6 kilograms of nitrogen per hectare. The no-till rye treatment lost 26.6 kilograms, a reduction of 31 percent. Cover cropping alone with conventional tillage reduced losses by 19 percent, and no-till alone by 8 percent, so the combined effect was somewhat larger than the sum of the parts. The reduction was strongest in the wet year, when autumn drainage was twice the average, and weakest in the dry year.\n\n4.2 Crop yield\n\nWheat yield in the no-till rye treatment averaged 5.9 tonnes per hectare, compared with 6.1 tonnes in conventional bare fallow, a difference of 3 percent that was not statistically significant. Soybean yield was unaffected. In the first year, however, rye before wheat did reduce yield by 7 percent, probably because the rye residue immobilized nitrogen early in the season. This penalty vanished by the third year as the soil organic matter pool built up.\n\n4.3 Nitrous oxide\n\nCumulative annual nitrous oxide emissions fell by 24 percent in the no-till rye treatment, from 2.9 to 2.2 kilograms of nitrogen per hectare. Most of the emission was concentrated in the two weeks after fertilizer application in spring. In bare fallow plots, a single rain event after fertilization produced a spike of up to 410 micrograms of nitrogen per square meter per hour, about three times higher than in the rye plots.\n\n4.4 Community composition\n\nThe cover crop had a greater effect on the bacterial community than tillage did. Cover cropping explained 14 percent of the variation in community composition, while tillage explained 6 percent. Rye plots were enriched in Bradyrhizobium relatives, Pseudomonas, and members of the Actinobacteria, which are typical of carbon-rich rhizospheres. Bare fallow plots were richer in Nitrososphaera-like ammonia oxidizers, in line with higher nitrate production.\n\n4.5 Functional genes\n\nCopies of nosZ per gram of soil were 1.8 times higher in rye plots than in bare plots. The ratio of nosZ to the sum of nirK and nirS, an index of complete denitrification potential, increased from 0.31 to 0.52. The amoA gene of ammonia-oxidizing bacteria was lower in rye plots by 22 percent in autumn. The nifH gene did not differ between treatments, so the effect on nitrogen inputs from fixation was small.\n\n4.6 Linking microbes and losses\n\nAcross plots, the nosZ ratio was negatively correlated with nitrous oxide emissions, with a correlation coefficient of minus 0.62. Autumn amoA abundance was positively correlated with nitrate leaching in the following winter, with a coefficient of 0.55. These correlations do not prove causation, but they point the same way as the mechanism described in the introduction.\n\n5. Discussion\n\n5.1 Why the combined treatment works\n\nThe cover crop acts in three ways. It takes up nitrate that would otherwise leach, with measured rye biomass nitrogen of 38 kilograms per hectare in the best year. It supplies root carbon that supports denitrifiers capable of completing the pathway. And it reduces the pool of ammonium available to nitrifiers in autumn. No-till supports these effects by keeping aggregates intact, which creates both aerobic and anaerobic microsites where different steps of the cycle can occur side by side, and by retaining residues that feed microbial biomass.\n\n5.2 Practical implications\n\nFor farmers, the early yield penalty is a real cost. We recommend lowering fertilizer rates only after the third year, once the immobilization effect has faded, and terminating the rye earlier in wet springs. Over four years the avoided nitrate loss is equivalent to about 12 kilograms of nitrogen per hectare per year, which has both environmental and economic value. The reduction in nitrous oxide is equal to roughly 0.3 tonnes of carbon dioxide equivalent per hectare per year.\n\n5.3 Limitations\n\nThe study was carried out at one site with one soil type, and weather varied across the four years. Lysimeters sample a small volume of soil, and spatial variability in drainage may inflate uncertainty. Amplicon sequencing reveals who is present, not who is active, so we cannot rule out that gene abundance misses changes in expression. Finally, we did not measure ammonia volatilization, which could offset some of the benefit.\n\n5.4 Future work\n\nWe plan to measure transcripts of nosZ, to test legume and mixed cover crop species, and to extend the study to a sandy soil where leaching risk is higher. We also intend to use isotope tracing with labeled fertilizer to follow the fate of nitrogen directly.\n\n6. Conclusion\n\nA cereal rye cover crop with no-till management lowered nitrate leaching by 31 percent and nitrous oxide emissions by 24 percent over four years, with no significant effect on wheat yield. The effect was linked to a community shift toward complete denitrifiers carrying nosZ.\n\n7. Supplementary Notes\n\n7.1 Weather during the four years\n\nRainfall during the four years was 910, 790, 560 and 880 millimeters, so the third year was clearly dry, while the first and fourth were wet. The dry year also had the lowest autumn drainage, which is why the leaching benefit of the cover crop was smallest then. Soil temperature at ten centimeters never fell below freezing for more than nine consecutive days in any winter.\n\n7.2 Costs of the cover crop\n\nRye seed and sowing cost 62 dollars per hectare, and chemical termination cost 18 dollars per hectare, so the yearly cost of the practice was 80 dollars per hectare. The avoided nitrate loss and the lower nitrous oxide emissions are not paid for in the current market. If farmers lower the fertilizer rate by 20 kilograms of nitrogen per hectare after the third year, they would recover about 30 dollars per hectare, which covers part of the cost.\n\n7.3 Sampling details\n\nLysimeter cups were replaced every winter and checked for leaks before each drainage season. Soil moisture probes were installed at 20 and 60 centimeters in twelve of the plots, and were used only to calibrate the water balance. The gas chambers had a diameter of 40 centimeters, and headspace samples were drawn at 0, 20 and 40 minutes after closure. Fluxes with a coefficient of determination below 0.8 for the linear fit were repeated when possible and otherwise discarded, which affected 4 percent of the measurements.\n\n7.4 Diversity of the bacterial community\n\nThe Shannon diversity index of the bacterial community was 6.8 in rye plots and 6.5 in bare plots, a small but significant difference. Richness measured as the number of amplicon sequence variants did not differ between treatments. We did not sequence fungi, although mycorrhizal fungi are likely to respond to the cover crop.\n\n7.5 Soil carbon\n\nOrganic carbon in the top 15 centimeters increased by 0.9 grams per kilogram of soil in the no-till rye treatment over four years, compared with 0.2 grams per kilogram in conventional bare fallow. This build up is small in absolute terms and is not expected to be a large carbon sink, but it is consistent with the slow recovery of yield in the early years.\n\n7.6 Data availability\n\nSequence data have been deposited in a public archive, and the plot level measurements of leaching, gas fluxes and yield are provided as a table in the supplementary files.\n\nReferences\n\n[1] B. Haldane and F. Osei. Fertilizer nitrogen use efficiency in temperate cereals. Soil Nutrient Reports, 2016.\n[2] R. Castellanos. Nitrous oxide from agricultural soils: sources and sinks. Journal of Environmental Gases, 2018.\n[3] Y. Nakamura, G. Berg, and A. Idowu. The nosZ gene and complete denitrification. Microbial Ecology Letters, 2019.\n[4] T. Kowalski. Winter cover crops and drainage losses. Agronomy Field Studies, 2020.\n[5] P. Rahman and I. Dubois. Tillage effects on soil aggregates and microbial habitat. Soil Structure Quarterly, 2017.\n[6] J. Ferreira. Amplicon sequence variants for soil bacteria. Methods in Soil Biology, 2021.\n[7] M. Okafor and L. Svensson. Nitrate leaching under cover crops and no-till management in silt loam soils. Agronomy Field Studies, 2018.\n[8] D. Whitfield. Wheat yield response to a rye cover crop in the first years after adoption. Journal of Crop Systems, 2019.\n[9] A. Pereira and H. Kim. Lysimeter depth and nitrate sampling in arable soils. Soil Nutrient Reports, 2017.\n[10] N. Gallagher and S. Mutua. Nitrous oxide emissions after fertilizer application and rain events. Journal of Environmental Gases, 2020.\n[11] E. Volkov. Quantitative PCR of nirK, nirS and nosZ in agricultural soil. Microbial Ecology Letters, 2018.\n[12] C. Bianchi and R. Adjei. Rye biomass nitrogen uptake in autumn. Agronomy Field Studies, 2016.\n[13] F. Lindgren. Soil organic matter build up under no-till. Soil Structure Quarterly, 2021.\n[14] T. Mbeki and J. Park. Ammonia oxidizing bacteria and nitrate production in bare fallow. Microbial Ecology Letters, 2020.\n[15] P. Hartmann. Correlation of denitrification genes with nitrous oxide emissions. Journal of Environmental Gases, 2022.\n[16] O. Ramirez and G. Nilsson. Statistical analysis of plot experiments with linear mixed models. Methods in Soil Biology, 2015.\n[17] I. Chaudhry. Benjamini-Hochberg correction in soil microbiome studies. Methods in Soil Biology, 2019.\n[18] Z. Laurent and K. Obi. Silt loam organic matter and drainage in humid temperate climates. Soil Structure Quarterly, 2018.\n[19] H. Johansson. Cover crop termination timing and nitrogen immobilization before wheat. Agronomy Field Studies, 2021.\n[20] W. Castro. Carbon dioxide equivalent of nitrous oxide reductions on farms. Journal of Environmental Gases, 2023."
+    },
+    {
+      "id": "siteclip",
+      "title": "SiteClip: Differentially Private Federated Learning for Chest Radiographs",
+      "text": "Abstract\n\nHospitals hold medical images that could train better diagnostic models, but privacy law and institutional policy forbid pooling them in one place. Federated learning lets each hospital train locally and share only model updates. Updates can still leak information about patients, so formal protection is needed. We study federated training of a chest radiograph classifier across seven hospitals with differential privacy applied to the updates. We propose adaptive clipping with per-site noise calibration, which we call SiteClip. With a privacy budget of epsilon equal to 4, SiteClip reaches a mean area under the ROC curve of 0.891, compared with 0.857 for standard differentially private federated averaging, and 0.912 for non-private federated training. A membership inference attack succeeds on 51.3 percent of cases against SiteClip, close to chance, versus 63.8 percent for the non-private model. We discuss the effect of data heterogeneity across sites and give practical advice for deployment.\n\n1. Introduction\n\nDeep learning models for medical imaging need large and varied datasets. A model trained at a single hospital often fails at another, because scanners, protocols, and patient populations differ. Combining data from many sites would help, but sharing images across institutions raises legal and ethical barriers. Regulations in many countries restrict transfer of identifiable health data, and hospitals are reluctant to lose control of it.\n\nFederated learning offers a way out. In the most common scheme, federated averaging, a coordinating server sends the current model to each hospital. Each hospital trains for a few local epochs on its own data and returns the updated weights. The server averages the weights, weighted by dataset size, and starts the next round. Raw images never leave the hospital.\n\nYet model updates are not harmless. Researchers have shown that gradients can be inverted to reconstruct training images, and that attackers can infer whether a given patient was in the training set. Differential privacy gives a mathematical guarantee against such attacks. It works by clipping the size of each contribution and adding random noise, so that the output is nearly the same whether or not any one person is included. The cost is lower accuracy, and the cost is usually worst when sites are small or very different from each other.\n\nThis paper asks how to keep most of the accuracy while giving a meaningful privacy guarantee in a realistic multi-hospital setting. We make three contributions. We design SiteClip, which sets the clipping bound for each site from the observed distribution of update norms rather than a fixed constant. We analyze its privacy cost using a moments accountant. And we evaluate it on seven real hospital datasets with different sizes and case mixes.\n\n2. Background\n\n2.1 Federated averaging\n\nIn round t, the server selects a set of sites and sends them the global weights. Site k runs stochastic gradient descent on its local data for E epochs and returns the difference between its new weights and the global weights. The server computes the weighted mean of these differences and adds it to the global model.\n\n2.2 Differential privacy\n\nA randomized mechanism is epsilon-delta differentially private if its output distribution changes by at most a factor of e to the epsilon, plus a small slack delta, when one record is added or removed. In deep learning, the standard recipe clips each example gradient to a fixed norm and adds Gaussian noise scaled to that norm. A moments accountant tracks how the privacy loss accumulates across many steps. In our setting we use record-level privacy at each hospital: the guarantee protects any single patient image from being identified through the shared updates.\n\n2.3 Heterogeneity\n\nHospitals differ in the proportion of positive cases, in image quality, and in sample size. Our smallest site has 2,100 images and our largest has 31,400. When local data is very different from the global distribution, local updates drift apart, and averaging them is less effective. Noise adds to this problem, since a small site must add the same noise per step but contributes fewer samples to reduce its effect.\n\n3. Method\n\n3.1 Adaptive clipping\n\nFixed clipping needs a good guess for the bound. If it is too small, useful signal is cut off. If too large, the noise, which scales with the bound, swamps the signal. SiteClip lets each site estimate the median of its per-example gradient norms using a differentially private quantile estimate, which costs a small part of the privacy budget. The clipping bound for the next round is set to this median, multiplied by a constant of 1.2 that we found to work well across all sites. As training progresses and gradients shrink, the bound shrinks too, and so does the noise.\n\n3.2 Per-site noise calibration\n\nStandard methods use the same noise multiplier at every site. We instead choose each site noise multiplier so that all sites reach the same target epsilon at the end of training, given their own sampling rate. Sites with large datasets have a lower sampling rate per batch and gain stronger privacy for free from subsampling, so they can use a smaller multiplier. Small sites need a larger multiplier. By calibrating each site separately, the large sites contribute cleaner updates, and the overall model improves.\n\n3.3 Privacy accounting\n\nWe track privacy loss with a moments accountant that composes the per-step Gaussian mechanism with subsampling amplification. The final guarantee is stated for the combination of the training steps at one site. Because the data of different sites are disjoint, the guarantee for a patient depends only on the site where that patient was treated. We fix delta to one over ten times the local dataset size.\n\n3.4 Model and training\n\nThe classifier is a DenseNet with 121 layers, pretrained on natural images and fine-tuned for 14 thoracic findings. Group normalization replaces batch normalization, since batch statistics are incompatible with per-example clipping. We run 80 communication rounds with two local epochs per round, a local learning rate of 0.01, and a local batch size of 64. All seven sites take part in every round.\n\n4. Experimental Setup\n\n4.1 Datasets\n\nThe seven datasets come from hospitals in three regions. Together they hold 118,000 frontal chest radiographs with labels extracted from reports and checked by radiologists on a sample. The prevalence of cardiomegaly varies from 8 percent at one site to 27 percent at another. We hold out 10 percent of each site for testing, and report the average of the per-site area under the receiver operating characteristic curve, averaged also over the 14 findings.\n\n4.2 Baselines\n\nWe compare four settings. Centralized training pools all images and serves as an upper bound. Non-private federated averaging shares updates without noise. DP-FedAvg uses a fixed clipping bound of 1.0 and a single noise multiplier across sites. Local-only training lets each hospital train alone, with no sharing.\n\n4.3 Privacy attacks\n\nTo measure practical leakage, we run a membership inference attack based on the loss of the model on each candidate image. The attacker is given a balanced set of members and non-members and tries to tell them apart. An attack accuracy of 50 percent means no leakage. We also run a gradient inversion attack on single-image updates and assess reconstruction quality by structural similarity.\n\n5. Results\n\n5.1 Utility\n\nCentralized training reaches a mean AUC of 0.924. Non-private federated averaging reaches 0.912, so federation alone costs about 1.2 points. Local-only training averages only 0.846, showing the value of sharing. At epsilon equal to 4, DP-FedAvg reaches 0.857 and SiteClip reaches 0.891, so SiteClip recovers about 62 percent of the accuracy that standard private training loses relative to the non-private federated model. At epsilon equal to 1, SiteClip reaches 0.862 while DP-FedAvg falls to 0.801.\n\n5.2 Per-site effects\n\nThe gain is not uniform. The smallest site, with 2,100 images, gains 0.047 AUC over DP-FedAvg, while the largest site gains 0.021. Small sites benefit most because they would otherwise rely on a noisy model, and the global model is improved by cleaner updates from the large sites. Still, every one of the seven sites outperforms its local-only model under SiteClip.\n\n5.3 Privacy attacks\n\nThe membership inference attack reaches 63.8 percent accuracy against the non-private federated model, which is clear leakage. Against DP-FedAvg at epsilon equal to 4 it reaches 52.0 percent, and against SiteClip at the same epsilon 51.3 percent, which is close to chance. Gradient inversion produced recognizable chest outlines from non-private single-image updates, with a structural similarity of 0.71. Under SiteClip the similarity fell to 0.12, which is indistinguishable from noise.\n\n5.4 Ablations\n\nUsing adaptive clipping without per-site calibration gives an AUC of 0.874. Using per-site calibration with a fixed clipping bound gives 0.879. Combining both gives 0.891, so the two parts are complementary. Replacing the median with the 90th percentile of norms as the clipping bound reduces the AUC to 0.881 because noise rises. Spending more than 10 percent of the privacy budget on the quantile estimate lowers accuracy without improving the bound.\n\n5.5 Communication cost\n\nSiteClip adds one extra scalar per round for the private quantile estimate, so communication cost is unchanged. Each round transfers 28 megabytes per site in each direction, and 80 rounds take about 14 hours with our hardware.\n\n6. Discussion\n\n6.1 Choosing epsilon\n\nValues of epsilon below 2 are considered strong, while values above 10 give weak guarantees on paper. We report results at 4 because it balanced usable accuracy and measurable resistance to attacks. Hospitals should involve their ethics boards in choosing the target, since the right value depends on the sensitivity of the data and the risk tolerance of the institution.\n\n6.2 Limitations\n\nOur guarantee is at record level and does not cover a patient with many images, which is common in hospital archives. Extending to patient-level privacy would require larger noise. We assumed all sites participate in every round, but in practice sites drop out. The labels are extracted from reports and carry noise of their own. Finally, the membership inference attack we used is only one possible attack, and low success does not replace the formal guarantee.\n\n6.3 Deployment advice\n\nWe suggest that sites agree on a common preprocessing pipeline before training, because differences in image normalization hurt more than noise. Sites should log their privacy spending and stop training when the budget is exhausted. Monitoring per-site validation scores each round helps spot a site whose data has drifted.\n\n7. Conclusion\n\nAdaptive clipping and per-site noise calibration let federated hospitals train a chest radiograph classifier with a formal privacy guarantee and an AUC within 2.1 points of non-private training at epsilon equal to 4.\n\n8. Appendix\n\n8.1 Hospital datasets\n\nThe seven sites hold 2,100; 8,700; 12,900; 16,200; 21,800; 24,900 and 31,400 images. The three smallest sites come from one region and use older scanners, which partly explains why their images are harder to classify. Each hospital stores its data inside its own network, and the training code runs on one machine per site.\n\n8.2 Choice of the clipping multiplier\n\nWe searched the multiplier applied to the median norm over 0.8, 1.0, 1.2, 1.5 and 2.0. A value of 1.2 gave the highest mean AUC. A multiplier of 2.0 reduced the AUC to 0.884 because the larger bound let in more noise, and a multiplier of 0.8 cut off too much signal. The result was stable across sites, so we did not tune the value per site.\n\n8.3 Noise multipliers\n\nAt epsilon equal to 4, the calibrated noise multiplier was 1.9 for the smallest site and 0.9 for the largest site, with the other sites in between in order of size. DP-FedAvg used a single multiplier of 1.3 everywhere, which is too low for the small sites and too high for the large ones.\n\n8.4 Number of local epochs\n\nWith one local epoch per round, SiteClip reaches an AUC of 0.884. With two local epochs it reaches 0.891, and with four it reaches 0.887, because local models drift further from the global model between rounds. We therefore use two local epochs in all main experiments.\n\n8.5 Site dropout\n\nIn a supplementary run, each site dropped out of a round with probability 0.2. The AUC at epsilon equal to 4 fell from 0.891 to 0.879, and the privacy guarantee was unchanged because skipped rounds spend no budget at that site.\n\n8.6 Compute and ethics\n\nEach site used a single graphics card with 16 gigabytes of memory. One local epoch on the largest site takes about 11 minutes. The ethics board of every hospital approved the exchange of model updates. The attacks were run only on a research cluster using held-out splits, and no reconstructed image was shown to anyone outside the research team.\n\nReferences\n\n[1] V. Haddad and S. Lindgren. Domain shift in chest radiograph classifiers across institutions. Journal of Clinical Imaging Informatics, 2019.\n[2] O. Banerjee, M. Costa, and L. Weiss. Communication-efficient learning from decentralized clinical data. Proceedings of the Health Learning Symposium, 2018.\n[3] Q. Zhang and A. Mbeki. Gradient inversion of medical image updates. Transactions on Private Machine Learning, 2020.\n[4] D. Rosenthal. Moments accounting for subsampled mechanisms. Journal of Privacy Engineering, 2018.\n[5] N. Yamada, C. Ortega, and F. Hale. Adaptive clipping in private federated optimization. Proceedings of the Secure Learning Workshop, 2021.\n[6] I. Petersen. Membership inference on diagnostic networks. Medical Data Security Review, 2022.\n[7] A. Fontaine and K. Mwale. Membership inference accuracy against federated hospital models. Medical Data Security Review, 2021.\n[8] J. Ruiz, T. Nakagawa, and H. Berg. Adaptive clipping bound selection in differentially private federated learning. Proceedings of the Secure Learning Workshop, 2020.\n[9] S. Kapoor. Communication rounds and bytes in federated chest radiograph training. Proceedings of the Health Learning Symposium, 2019.\n[10] E. Lindqvist and P. Osei. Group normalization instead of batch normalization under differential privacy. Transactions on Private Machine Learning, 2021.\n[11] L. Ferrari. Choosing epsilon for medical data release. Journal of Privacy Engineering, 2020.\n[12] M. Aydin and R. Cole. DenseNet with 121 layers for thoracic findings. Journal of Clinical Imaging Informatics, 2018.\n[13] G. Hoffmann and D. Banda. Smallest hospital datasets in federated learning and the cost of noise. Proceedings of the Health Learning Symposium, 2022.\n[14] N. Valdez. Per-site noise multiplier calibration for heterogeneous sites. Transactions on Private Machine Learning, 2022.\n[15] O. Kimura and B. Stein. Gradient inversion quality under differential privacy. Medical Data Security Review, 2023.\n[16] C. Adeleke. Privacy budget spent on private quantile estimates. Journal of Privacy Engineering, 2019.\n[17] F. Moreau and Y. Chen. Record-level versus patient-level privacy in hospital archives. Journal of Clinical Imaging Informatics, 2020.\n[18] I. Brandt. Federated averaging with weighted site updates. Proceedings of the Health Learning Symposium, 2018.\n[19] V. Osei and W. Lund. Chest radiograph label extraction from reports. Journal of Clinical Imaging Informatics, 2017.\n[20] T. Gunnarsson. Local-only training versus federated sharing for small hospitals. Medical Data Security Review, 2022."
+    }
+  ],
+  "questions": [
+    {
+      "doc_id": "gridmoe",
+      "question": "How many experts does each mixture-of-experts block contain?",
+      "expected_substrings": [
+        "sixteen experts"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How much did GridMoE reduce error compared with the dense transformer?",
+      "expected_substrings": [
+        "11.4 percent"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What weight is given to the load balancing loss during the first epochs?",
+      "expected_substrings": [
+        "0.05 during the first ten epochs"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What is the capacity factor and what does it mean?",
+      "expected_substrings": [
+        "capacity factor of 1.25"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "Which experts handle weekday morning commuting ramps?",
+      "expected_substrings": [
+        "Experts 3 and 11"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How many parameters are active for a single forecast?",
+      "expected_substrings": [
+        "only 38 million are active"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What optimizer and learning rate were used for training?",
+      "expected_substrings": [
+        "AdamW optimizer, a peak learning rate of 0.0004"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What happens to MAPE when the calendar features are removed from the router?",
+      "expected_substrings": [
+        "raises the MAPE from 3.7 to 3.95"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How long is the input history window used for prediction?",
+      "expected_substrings": [
+        "previous 168 hourly values"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How accurate was the model on public holiday weeks?",
+      "expected_substrings": [
+        "4.6 percent while the dense transformer reaches 6.1"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What are the limitations for new substations?",
+      "expected_substrings": [
+        "cannot be applied to newly connected substations"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How much did nitrate leaching fall under no-till with rye?",
+      "expected_substrings": [
+        "reduction of 31 percent"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What gene converts nitrous oxide to nitrogen gas?",
+      "expected_substrings": [
+        "nosZ"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What depth were the lysimeters installed at?",
+      "expected_substrings": [
+        "90 centimeters depth"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How many plots were in the experiment and how were they arranged?",
+      "expected_substrings": [
+        "36 plots of 12 by 30 meters"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "Did the cover crop hurt wheat yield?",
+      "expected_substrings": [
+        "5.9 tonnes per hectare"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "Why was yield lower in the first year?",
+      "expected_substrings": [
+        "immobilized nitrogen early in the season"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "By how much did nitrous oxide emissions fall?",
+      "expected_substrings": [
+        "from 2.9 to 2.2 kilograms"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How much more nosZ was in rye plots?",
+      "expected_substrings": [
+        "1.8 times higher in rye plots"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What was the correlation between the nosZ ratio and nitrous oxide emissions?",
+      "expected_substrings": [
+        "minus 0.62"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How much nitrogen fertilizer did wheat receive?",
+      "expected_substrings": [
+        "120 kilograms of nitrogen per hectare"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What soil texture and organic matter does the site have?",
+      "expected_substrings": [
+        "silt loam soil with 2.6 percent organic matter"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What AUC does SiteClip reach at epsilon 4?",
+      "expected_substrings": [
+        "SiteClip reaches 0.891"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How accurate is the membership inference attack against SiteClip?",
+      "expected_substrings": [
+        "51.3 percent"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How is the clipping bound chosen in each round?",
+      "expected_substrings": [
+        "median of its per-example gradient norms"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How large is the smallest hospital dataset?",
+      "expected_substrings": [
+        "2,100 images"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "Why is group normalization used instead of batch normalization?",
+      "expected_substrings": [
+        "batch statistics are incompatible with per-example clipping"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How many communication rounds were run?",
+      "expected_substrings": [
+        "80 communication rounds"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How much data is sent per round?",
+      "expected_substrings": [
+        "28 megabytes per site"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What happened to gradient inversion quality under SiteClip?",
+      "expected_substrings": [
+        "fell to 0.12"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What fraction of the privacy budget should the quantile estimate use?",
+      "expected_substrings": [
+        "more than 10 percent of the privacy budget"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What is the model architecture?",
+      "expected_substrings": [
+        "DenseNet with 121 layers"
+      ],
+      "tag": "original"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "Why is a wrong prediction of tomorrow's electricity demand costly for the people running the network?",
+      "expected_substrings": [
+        "they must buy expensive emergency power"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What goes wrong if too many predictions get sent to the same handful of specialists?",
+      "expected_substrings": [
+        "sends most windows to three or four experts"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "What did the authors do about holes in the recorded consumption data?",
+      "expected_substrings": [
+        "filled by linear interpolation for gaps shorter than six hours"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How much electricity does one training run use?",
+      "expected_substrings": [
+        "31 kilowatt hours"
+      ],
+      "tag": "detail"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "By how much did reserve cost fall during the field trial?",
+      "expected_substrings": [
+        "Reserve cost fell by 2.8 percent"
+      ],
+      "tag": "detail"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How did the model fare on holiday weeks and on peak hours?",
+      "expected_substrings": [
+        "4.6 percent while the dense transformer reaches 6.1",
+        "from 5.9 percent to 5.1 percent"
+      ],
+      "tag": "boundary"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "Which experts take over on Sundays, and why can new sites not use the model right away?",
+      "expected_substrings": [
+        "Experts 5 and 14 dominate on Sundays",
+        "cannot be applied to newly connected substations"
+      ],
+      "tag": "boundary"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "Was eight experts or thirty-two experts closer to the default setting in accuracy?",
+      "expected_substrings": [
+        "using thirty-two experts gives 3.72 percent"
+      ],
+      "tag": "comparison"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How does GridMoE do on peak error in day-ahead load scheduling?",
+      "expected_substrings": [
+        "from 5.9 percent to 5.1 percent"
+      ],
+      "tag": "trap"
+    },
+    {
+      "doc_id": "gridmoe",
+      "question": "How is learning rate warmup done for the sparse expert transformer?",
+      "expected_substrings": [
+        "warmup of 1500 steps"
+      ],
+      "tag": "trap"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "Which microbial trait explains why fewer laughing gas losses came from the fields with a winter ground cover?",
+      "expected_substrings": [
+        "negatively correlated with nitrous oxide emissions"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How deep in the ground were the water collectors buried?",
+      "expected_substrings": [
+        "90 centimeters depth"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How did the team guard against false positives from running lots of statistical tests?",
+      "expected_substrings": [
+        "Benjamini-Hochberg procedure"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How much did the rye plantings cost the farmer per hectare each year?",
+      "expected_substrings": [
+        "80 dollars per hectare"
+      ],
+      "tag": "detail"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "How much rain fell in each of the four years?",
+      "expected_substrings": [
+        "910, 790, 560 and 880 millimeters"
+      ],
+      "tag": "detail"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "When did the early yield penalty stop, and by how much did nitrous oxide emissions drop?",
+      "expected_substrings": [
+        "vanished by the third year",
+        "fell by 24 percent"
+      ],
+      "tag": "boundary"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What did the authors not measure, and what do they plan to measure next?",
+      "expected_substrings": [
+        "did not measure ammonia volatilization",
+        "transcripts of nosZ"
+      ],
+      "tag": "boundary"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "Was the cover crop alone or no-till alone better at cutting nitrate loss?",
+      "expected_substrings": [
+        "Cover cropping alone with conventional tillage reduced losses by 19 percent, and no-till alone by 8 percent"
+      ],
+      "tag": "comparison"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What is the nitrate leaching under cover crops and no-till management in silt loam soils?",
+      "expected_substrings": [
+        "reduction of 31 percent"
+      ],
+      "tag": "trap"
+    },
+    {
+      "doc_id": "soilnitrogen",
+      "question": "What is the wheat yield response to a rye cover crop?",
+      "expected_substrings": [
+        "5.9 tonnes per hectare"
+      ],
+      "tag": "trap"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How does each hospital decide how much to limit its contribution?",
+      "expected_substrings": [
+        "median of its per-example gradient norms"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How well could an attacker rebuild a scan from what a single hospital sent in?",
+      "expected_substrings": [
+        "structural similarity of 0.71",
+        "fell to 0.12"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What should the sites agree on before they begin joint training?",
+      "expected_substrings": [
+        "common preprocessing pipeline"
+      ],
+      "tag": "paraphrase"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How many images does the second smallest hospital hold?",
+      "expected_substrings": [
+        "8,700"
+      ],
+      "tag": "detail"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What noise multiplier did the smallest site need at epsilon 4?",
+      "expected_substrings": [
+        "1.9 for the smallest site"
+      ],
+      "tag": "detail"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What does the guarantee not cover, and what should hospitals do before training?",
+      "expected_substrings": [
+        "does not cover a patient with many images",
+        "common preprocessing pipeline"
+      ],
+      "tag": "boundary"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How long does training take, and which epsilon values count as strong?",
+      "expected_substrings": [
+        "80 rounds take about 14 hours",
+        "Values of epsilon below 2 are considered strong"
+      ],
+      "tag": "boundary"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "Did the smallest or the largest hospital gain more from SiteClip?",
+      "expected_substrings": [
+        "gains 0.047 AUC over DP-FedAvg"
+      ],
+      "tag": "comparison"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "What is the membership inference accuracy against federated hospital models without privacy?",
+      "expected_substrings": [
+        "63.8 percent accuracy against the non-private"
+      ],
+      "tag": "trap"
+    },
+    {
+      "doc_id": "siteclip",
+      "question": "How many communication rounds and how many bytes in federated chest radiograph training?",
+      "expected_substrings": [
+        "28 megabytes per site"
+      ],
+      "tag": "trap"
+    }
+  ]
 }
