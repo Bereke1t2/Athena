@@ -27,6 +27,8 @@ type RetrievalService struct {
 	Searcher   ChunkSearcher
 	Logger     *slog.Logger
 	CandidateK int
+	// MMRLambda 0 means 0.7; >= 1 disables diversity re-ranking.
+	MMRLambda float64
 }
 
 func NewRetrievalService(embedder domainai.EmbeddingProvider, searcher ChunkSearcher) *RetrievalService {
@@ -104,9 +106,11 @@ func (s *RetrievalService) Retrieve(ctx context.Context, q domainai.ChunkQuery) 
 		out = append(out, h.rc)
 	}
 	sortByScore(out)
-	if len(out) > k {
-		out = out[:k]
+	lambda := s.MMRLambda
+	if lambda == 0 {
+		lambda = defaultMMRLambda
 	}
+	out = selectMMR(out, k, lambda)
 
 	// Structural fallback: if query returned no specific hits but the paper has chunks,
 	// load the paper's leading structural chunks so chat remains grounded in full text.
