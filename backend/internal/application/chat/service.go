@@ -65,13 +65,17 @@ type Service struct {
 	HistoryTurns int
 	TopK         int
 
+	// RewriteFollowUps turns context-dependent follow-ups into standalone
+	// retrieval queries before search.
+	RewriteFollowUps bool
+
 	indexTimeout time.Duration
 }
 
 func NewService(llm domainai.LLMProvider, sessions SessionStore,
 	retriever domainai.ChunkRetriever, papers PaperSource, log *slog.Logger) *Service {
 	return &Service{LLM: llm, Sessions: sessions, Retriever: retriever,
-		Papers: papers, Logger: log, HistoryTurns: 8, TopK: 8,
+		Papers: papers, Logger: log, HistoryTurns: 8, TopK: 8, RewriteFollowUps: true,
 		indexTimeout: 60 * time.Second}
 }
 
@@ -138,6 +142,9 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 		return domainai.Message{}, fmt.Errorf("%w: empty question", domainai.ErrInvalidQuery)
 	}
 
+	priorHistory := s.historyWindow(ctx, sessionID)
+	retrievalQuery := s.searchQuery(ctx, priorHistory, question)
+
 	var detail research.PaperDetail
 	var chunks []domainai.RetrievedChunk
 
@@ -163,7 +170,7 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 			go func() {
 				defer wg.Done()
 				defer func() { <-sem }()
-				perPaper[i] = s.retrieve(ctx, cp.PaperID, question)
+				perPaper[i] = s.retrieve(ctx, cp.PaperID, retrievalQuery)
 			}()
 		}
 		wg.Wait()
@@ -197,7 +204,7 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 			}
 			return domainai.Message{}, detailErr
 		}
-		chunks = s.retrieve(ctx, session.PaperID, question)
+		chunks = s.retrieve(ctx, session.PaperID, retrievalQuery)
 	}
 
 	if _, err := s.Sessions.AppendMessage(ctx, domainai.Message{
@@ -227,7 +234,8 @@ func (s *Service) Ask(ctx context.Context, sessionID uuid.UUID, question string,
 		})
 	}
 
-	history := s.historyWindow(ctx, sessionID)
+	history := append(append([]domainai.HistoryTurn(nil), priorHistory...),
+		domainai.HistoryTurn{Role: domainai.RoleUser, Content: question})
 	answer, usage, modelID, err := s.groundedAnswer(ctx, detail, chunks, history, question, onDelta)
 	if err != nil {
 		s.Logger.Error("chat answer failed", "error", err, "session", sessionID)
@@ -331,6 +339,91 @@ func (s *Service) retrieve(ctx context.Context, paperID uuid.UUID, question stri
 		}
 	}
 	return chunks
+}
+
+const (
+	rewriteTimeout   = 4 * time.Second
+	rewriteMaxTurns  = 4
+	rewriteTurnChars = 300
+	rewriteMinWords  = 8
+)
+
+var (
+	dependentWords = map[string]bool{
+		"it": true, "they": true, "them": true, "this": true, "that": true,
+		"these": true, "those": true, "its": true, "their": true,
+		"above": true, "previous": true, "earlier": true,
+	}
+	dependentPhrases = []string{
+		"the second", "the first", "the last", "what about", "and the", "how about",
+	}
+)
+
+func looksSelfContained(question string) bool {
+	words := strings.Fields(strings.ToLower(question))
+	if len(words) < rewriteMinWords {
+		return false
+	}
+	for _, w := range words {
+		if dependentWords[strings.Trim(w, `.,;:!?()[]"'`)] {
+			return false
+		}
+	}
+	joined := " " + strings.Join(words, " ") + " "
+	for _, p := range dependentPhrases {
+		if strings.Contains(joined, " "+p+" ") {
+			return false
+		}
+	}
+	return true
+}
+
+func truncateRunes(t string, n int) string {
+	r := []rune(t)
+	if len(r) <= n {
+		return t
+	}
+	return string(r[:n]) + "..."
+}
+
+// searchQuery returns the text used for retrieval. Follow-ups that lean on
+// earlier turns are rewritten into a standalone query; any failure falls back
+// to the original question so the answer is never blocked.
+func (s *Service) searchQuery(ctx context.Context, history []domainai.HistoryTurn, question string) string {
+	if !s.RewriteFollowUps || s.LLM == nil || len(history) == 0 || looksSelfContained(question) {
+		return question
+	}
+	if len(history) > rewriteMaxTurns {
+		history = history[len(history)-rewriteMaxTurns:]
+	}
+	var b strings.Builder
+	b.WriteString("Conversation so far:\n")
+	for _, h := range history {
+		fmt.Fprintf(&b, "%s: %s\n", h.Role, truncateRunes(strings.TrimSpace(h.Content), rewriteTurnChars))
+	}
+	b.WriteString("\nLatest question: " + question + "\n\nStandalone search query:")
+
+	rctx, cancel := context.WithTimeout(ctx, rewriteTimeout)
+	defer cancel()
+	resp, err := s.LLM.Generate(rctx, domainai.GenerateRequest{
+		System: "Rewrite the latest question into a standalone search query that makes sense without the conversation. " +
+			"Resolve pronouns and references using the conversation. Output only the query on a single line. Do not answer the question.",
+		Prompt:      b.String(),
+		MaxTokens:   64,
+		Temperature: 0,
+	})
+	if err != nil {
+		if s.Logger != nil {
+			s.Logger.Debug("query rewrite failed; using original question", "error", err)
+		}
+		return question
+	}
+	q := strings.TrimSpace(resp.Text)
+	q = strings.TrimSpace(strings.Trim(q, "\"'`"))
+	if n := len([]rune(q)); n < 3 || n > 300 || strings.ContainsAny(q, "\r\n") {
+		return question
+	}
+	return q
 }
 
 func (s *Service) historyWindow(ctx context.Context, sessionID uuid.UUID) []domainai.HistoryTurn {
