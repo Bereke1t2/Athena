@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/athena_branding.dart';
 import '../../../core/widgets/athena_top_bar.dart';
 import '../../../core/widgets/dot_grid_background.dart';
+import '../../../core/widgets/ui/ui.dart';
 import 'auth_notifier.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -58,12 +59,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final authState = ref.watch(authNotifierProvider);
 
     return Scaffold(
-      backgroundColor: isDark ? AppTheme.deepDark : AppTheme.lightBg,
+      backgroundColor: context.athenaColors.canvas,
       appBar: const AthenaTopBar(
         title: 'Create Account',
       ),
@@ -82,10 +81,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       width: 64,
                       height: 64,
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF181A20) : Colors.white,
+                        color: context.athenaColors.surfaceBase,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: isDark ? const Color(0xFF282C38) : const Color(0xFFE5E7EB),
+                          color: context.athenaColors.borderSubtle,
                           width: 1.2,
                         ),
                       ),
@@ -93,162 +92,158 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       child: const AthenaArcEmblem(size: 32),
                     ),
                   ),
-                const SizedBox(height: 20),
-                Text(
-                  'Join Athena Research',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.4,
+                  const SizedBox(height: 20),
+                  Text(
+                    'Join Athena Research',
+                    textAlign: TextAlign.center,
+                    style: context.athenaType.title,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Create your researcher profile to receive smart alerts and personalized recommendations.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                    fontSize: 13,
-                    height: 1.4,
+                  const SizedBox(height: 6),
+                  Text(
+                    'Create your researcher profile to receive smart alerts and personalized recommendations.',
+                    textAlign: TextAlign.center,
+                    style: context.athenaType.bodySm.copyWith(
+                        color: context.athenaColors.textSecondary, height: 1.4),
                   ),
-                ),
-                const SizedBox(height: 28),
+                  const SizedBox(height: 28),
 
-                if (authState.errorMessage != null)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF7675).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFF7675).withValues(alpha: 0.4)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 18, color: Color(0xFFFF7675)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            authState.errorMessage!,
-                            style: const TextStyle(
-                              color: Color(0xFFFF7675),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                  if (authState.errorMessage != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color:
+                            context.athenaColors.danger.withValues(alpha: 0.12),
+                        borderRadius: AthenaRadius.mdAll,
+                        border: Border.all(
+                            color: context.athenaColors.danger
+                                .withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline_rounded,
+                              size: 18, color: context.athenaColors.danger),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              authState.errorMessage!,
+                              style: context.athenaType.caption.copyWith(
+                                  color: context.athenaColors.danger,
+                                  fontWeight: FontWeight.w600),
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+
+                  // Name
+                  TextFormField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      labelText: 'Display Name',
+                      hintText: 'Dr. Jane Doe',
+                      prefixIcon:
+                          const Icon(Icons.person_outline_rounded, size: 20),
+                      border:
+                          OutlineInputBorder(borderRadius: AthenaRadius.mdAll),
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return 'Please enter your name';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Email
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: 'Email address',
+                      hintText: 'jane.doe@lab.org',
+                      prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                      border:
+                          OutlineInputBorder(borderRadius: AthenaRadius.mdAll),
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return 'Please enter your email';
+                      }
+                      if (!v.contains('@') || !v.contains('.')) {
+                        return 'Please enter a valid email address';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Password
+                  TextFormField(
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      hintText: 'At least 8 characters',
+                      prefixIcon:
+                          const Icon(Icons.lock_outline_rounded, size: 20),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 20,
                         ),
-                      ],
-                    ),
-                  ),
-
-                // Name
-                TextFormField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: 'Display Name',
-                    hintText: 'Dr. Jane Doe',
-                    prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Please enter your name';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                // Email
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: 'Email address',
-                    hintText: 'jane.doe@lab.org',
-                    prefixIcon: const Icon(Icons.email_outlined, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Please enter your email';
-                    if (!v.contains('@') || !v.contains('.')) return 'Please enter a valid email address';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-
-                // Password
-                TextFormField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    hintText: 'At least 8 characters',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        size: 20,
+                        onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword),
                       ),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      border:
+                          OutlineInputBorder(borderRadius: AthenaRadius.mdAll),
                     ),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    validator: (v) {
+                      if (v == null || v.length < 8) {
+                        return 'Password must be at least 8 characters';
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (v) {
-                    if (v == null || v.length < 8) return 'Password must be at least 8 characters';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                SizedBox(
-                  height: 50,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: isDark ? AppTheme.coral : const Color(0xFF111827),
-                      foregroundColor: isDark ? const Color(0xFF111827) : Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                      elevation: 0,
-                    ),
+                  AthenaButton(
+                    label: 'Create Account',
+                    expand: true,
+                    loading: authState.isLoading,
                     onPressed: authState.isLoading ? null : _submit,
-                    child: authState.isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text(
-                            'Create Account',
-                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                          ),
                   ),
-                ),
-                const SizedBox(height: 18),
+                  const SizedBox(height: 18),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Already have an account?',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Already have an account?',
+                        style: context.athenaType.bodySm.copyWith(
+                            color: context.athenaColors.textSecondary),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => context.pushReplacement('/login'),
-                      child: const Text(
-                        'Sign In',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppTheme.coral),
+                      TextButton(
+                        onPressed: () => context.pushReplacement('/login'),
+                        child: Text(
+                          'Sign In',
+                          style: context.athenaType.bodySm.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: context.athenaColors.accent),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }

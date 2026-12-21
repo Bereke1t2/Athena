@@ -15,6 +15,8 @@ class PaperSummary {
     required this.citedByCount,
     this.authorityScore = 0.0,
     this.isSeminal = false,
+    this.hasCode = false,
+    this.primaryCodeUrl,
   });
 
   final String id;
@@ -29,6 +31,8 @@ class PaperSummary {
   final int citedByCount;
   final double authorityScore;
   final bool isSeminal;
+  final bool hasCode;
+  final String? primaryCodeUrl;
 }
 
 class AuthorLine {
@@ -38,6 +42,46 @@ class AuthorLine {
   final String name;
   final String? orcid;
   final List<String> affiliations;
+}
+
+/// Full projection of an author's profile and scholarly impact metrics.
+class AuthorDetail {
+  const AuthorDetail({
+    required this.id,
+    required this.displayName,
+    required this.nameNormalized,
+    this.orcid,
+    this.hIndex,
+    this.affiliations = const [],
+    this.paperCount = 0,
+    this.citationCount = 0,
+    this.metadata = const {},
+  });
+
+  final String id;
+  final String displayName;
+  final String nameNormalized;
+  final String? orcid;
+  final int? hIndex;
+  final List<String> affiliations;
+  final int paperCount;
+  final int citationCount;
+  final Map<String, dynamic> metadata;
+}
+
+/// Paginated works catalog authored by a researcher.
+class AuthorWorks {
+  const AuthorWorks({
+    required this.items,
+    required this.total,
+    this.limit = 20,
+    this.offset = 0,
+  });
+
+  final List<PaperSummary> items;
+  final int total;
+  final int limit;
+  final int offset;
 }
 
 class TopicLine {
@@ -62,6 +106,45 @@ class VersionLine {
   final bool isPreprint;
 }
 
+/// Open source code repository linked to an academic paper.
+class CodeRepository {
+  const CodeRepository({
+    required this.url,
+    required this.platform,
+    required this.owner,
+    required this.repoName,
+    this.description,
+    this.isOfficial = true,
+    this.starsCount = 0,
+  });
+
+  final String url;
+  final String platform;
+  final String owner;
+  final String repoName;
+  final String? description;
+  final bool isOfficial;
+  final int starsCount;
+
+  String get displayName =>
+      owner.isNotEmpty && repoName.isNotEmpty ? '$owner/$repoName' : repoName;
+}
+
+/// Open dataset or artifact reference linked to an academic paper.
+class DatasetReference {
+  const DatasetReference({
+    required this.url,
+    required this.platform,
+    required this.name,
+    this.description,
+  });
+
+  final String url;
+  final String platform;
+  final String name;
+  final String? description;
+}
+
 /// Full detail served by GET /research/papers/{id}.
 class PaperDetail {
   const PaperDetail({
@@ -76,6 +159,8 @@ class PaperDetail {
     required this.versions,
     required this.referenceCount,
     required this.sources,
+    this.codeRepositories = const [],
+    this.datasets = const [],
   });
 
   final PaperSummary summary;
@@ -89,6 +174,8 @@ class PaperDetail {
   final List<VersionLine> versions;
   final int referenceCount;
   final List<String> sources;
+  final List<CodeRepository> codeRepositories;
+  final List<DatasetReference> datasets;
 
   String get title => summary.title;
 }

@@ -3,20 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/ui/ui.dart';
 import '../audio_player_notifier.dart';
 
-/// Persistent global mini-player bar docked directly above the navigation bar
-/// across the primary app shell tabs, allowing researchers to listen to paper briefings
-/// while browsing the feed, exploring topics, reading digests, or viewing saved papers.
+/// Persistent global mini-player docked directly above the navigation bar
+/// across the primary app shell tabs, so researchers can listen to paper
+/// briefings while browsing the feed, topics, digests, or saved papers.
 class MiniAudioPlayer extends ConsumerWidget {
   const MiniAudioPlayer({super.key});
-
-  static const List<List<Color>> _gradientThemes = [
-    [Color(0xFFE89A84), Color(0xFFD66D75), Color(0xFF2C3E50)],
-    [Color(0xFF6B8DD6), Color(0xFF8E37D7), Color(0xFF1E2640)],
-    [Color(0xFF43CEA2), Color(0xFF185A9D), Color(0xFF10283C)],
-    [Color(0xFFFF7E5F), Color(0xFFFEB47B), Color(0xFF33202A)],
-  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,180 +21,107 @@ class MiniAudioPlayer extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final themeIndex = track.gradientThemeIndex.clamp(0, _gradientThemes.length - 1);
-    final gradientColors = _gradientThemes[themeIndex];
+    final c = context.athenaColors;
+    final t = context.athenaType;
+    final notifier = ref.read(audioPlayerProvider.notifier);
+    final chapterText = track.chapters.isNotEmpty
+        ? ' · Ch. ${audioState.currentChapterIndex}'
+        : '';
+    final venueText = track.authorVenue.isNotEmpty
+        ? track.authorVenue
+        : 'Athena Audio Briefing';
 
-    final currentChapter = audioState.currentChapterIndex;
-    final chapterText = track.chapters.isNotEmpty ? ' · Ch. $currentChapter' : '';
-    final venueText = track.authorVenue.isNotEmpty ? track.authorVenue : 'Athena Audio Briefing';
-
-    return Container(
+    return KeyedSubtree(
       key: const Key('mini_audio_player'),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF16181F) : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? const Color(0xFF262A36) : const Color(0xFFE5E7EB),
-            width: 1.0,
-          ),
-          bottom: BorderSide(
-            color: isDark ? const Color(0xFF1E222D) : const Color(0xFFF3F4F6),
-            width: 1.0,
-          ),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Thin linear playback progress indicator at top edge
-          SizedBox(
-            height: 2.5,
-            width: double.infinity,
-            child: LinearProgressIndicator(
+      child: AthenaDockSurface(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(
               value: audioState.progress,
-              backgroundColor: isDark ? const Color(0xFF222632) : const Color(0xFFE5E7EB),
-              valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.coral),
+              minHeight: 2,
+              backgroundColor: c.borderSubtle,
+              valueColor: AlwaysStoppedAnimation<Color>(c.accent),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
-              children: [
-                // Expandable tap area covering cover art + title metadata
-                Expanded(
-                  child: InkWell(
-                    key: const Key('mini_audio_player_tap_area'),
-                    onTap: () => context.push('/player'),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-                      child: Row(
-                        children: [
-                          // Track Artwork / Theme Thumbnail
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: gradientColors,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: gradientColors.first.withValues(alpha: 0.3),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AthenaSpace.md, vertical: AthenaSpace.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: const Key('mini_audio_player_tap_area'),
+                      onTap: () => context.push('/player'),
+                      borderRadius: AthenaRadius.smAll,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: AthenaSpace.xs),
+                        child: Row(
+                          children: [
+                            Icon(
+                              audioState.isPlaying
+                                  ? Icons.graphic_eq_rounded
+                                  : Icons.headphones_rounded,
+                              size: 22,
+                              color: c.audioIndigo,
                             ),
-                            child: Center(
-                              child: Icon(
-                                audioState.isPlaying
-                                    ? Icons.graphic_eq_rounded
-                                    : Icons.headphones_rounded,
-                                color: Colors.white,
-                                size: 20,
+                            const SizedBox(width: AthenaSpace.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.label),
+                                  Text(
+                                    '$venueText$chapterText',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: t.caption,
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          // Title & Chapter Info
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  track.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark ? Colors.white : const Color(0xFF111827),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '$venueText$chapterText',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: isDark
-                                        ? const Color(0xFF9CA3AF)
-                                        : const Color(0xFF6B7280),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                // Skip forward 10 seconds
-                IconButton(
-                  key: const Key('mini_audio_player_skip_10'),
-                  icon: const Icon(Icons.forward_10_rounded, size: 22),
-                  color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF4B5563),
-                  tooltip: 'Forward 10s',
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () => ref.read(audioPlayerProvider.notifier).skipSeconds(10),
-                ),
-                // Play / Pause Toggle Button
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppTheme.coral.withValues(alpha: 0.16)
-                        : AppTheme.coralSubtle,
-                    shape: BoxShape.circle,
+                  IconButton(
+                    key: const Key('mini_audio_player_skip_10'),
+                    icon: const Icon(Icons.forward_10_rounded, size: 22),
+                    color: c.textSecondary,
+                    tooltip: 'Forward 10s',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => notifier.skipSeconds(10),
                   ),
-                  child: IconButton(
+                  IconButton(
                     key: const Key('mini_audio_player_play_pause'),
                     icon: Icon(
-                      audioState.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      size: 22,
-                    ),
-                    color: AppTheme.coral,
+                        audioState.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 24),
+                    color: c.accent,
                     tooltip: audioState.isPlaying ? 'Pause' : 'Play',
-                    padding: const EdgeInsets.all(8),
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                    onPressed: () =>
-                        ref.read(audioPlayerProvider.notifier).togglePlayPause(),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: notifier.togglePlayPause,
                   ),
-                ),
-                // Dismiss / Close Button
-                IconButton(
-                  key: const Key('mini_audio_player_dismiss'),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  tooltip: 'Dismiss player',
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  onPressed: () =>
-                      ref.read(audioPlayerProvider.notifier).stopAndDismiss(),
-                ),
-              ],
+                  IconButton(
+                    key: const Key('mini_audio_player_dismiss'),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    color: c.textMuted,
+                    tooltip: 'Dismiss player',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: notifier.stopAndDismiss,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

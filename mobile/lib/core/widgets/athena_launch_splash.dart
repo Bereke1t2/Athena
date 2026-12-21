@@ -169,6 +169,7 @@ class _AthenaLaunchSplashState extends State<AthenaLaunchSplash>
                         // Subtle technical dot-grid canvas
                         const Positioned.fill(
                           child: DotGridBackground(
+                            showDots: true,
                             dotColor: AppTheme.dotGridDark,
                             backgroundColor: AppTheme.deepDark,
                             spacing: 24,
@@ -244,7 +245,8 @@ class _AthenaLaunchSplashState extends State<AthenaLaunchSplash>
                         Positioned(
                           bottom: 40,
                           child: Opacity(
-                            opacity: (_textFadeAnim.value * 0.6).clamp(0.0, 1.0),
+                            opacity:
+                                (_textFadeAnim.value * 0.6).clamp(0.0, 1.0),
                             child: const Text(
                               'Tap anywhere to start',
                               style: TextStyle(
@@ -370,9 +372,9 @@ class AthenaApertureLogoPainter extends CustomPainter {
 
     // Draw the 4 quarter blades with dynamic aperture separation
     _drawBlade(canvas, center, radius, gap, -1, -1, bladePaint); // Top-Left
-    _drawBlade(canvas, center, radius, gap, 1, -1, bladePaint);  // Top-Right
-    _drawBlade(canvas, center, radius, gap, 1, 1, bladePaint);   // Bottom-Right
-    _drawBlade(canvas, center, radius, gap, -1, 1, bladePaint);  // Bottom-Left
+    _drawBlade(canvas, center, radius, gap, 1, -1, bladePaint); // Top-Right
+    _drawBlade(canvas, center, radius, gap, 1, 1, bladePaint); // Bottom-Right
+    _drawBlade(canvas, center, radius, gap, -1, 1, bladePaint); // Bottom-Left
 
     // Center precision aperture ring cutout (matches dark background)
     final cutoutRadius = radius * (0.32 + openFactor * 0.08);

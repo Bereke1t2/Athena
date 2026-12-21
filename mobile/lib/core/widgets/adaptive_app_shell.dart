@@ -6,6 +6,7 @@ import '../../features/comparison/presentation/widgets/comparison_tray_bar.dart'
 import '../../features/papers/presentation/widgets/mini_audio_player.dart';
 import '../theme/app_theme.dart';
 import 'command_palette_dialog.dart';
+import 'ui/ui.dart';
 
 /// Breakpoint for switching between mobile bottom navigation and wide-screen navigation rail.
 const double kTabletBreakpoint = 720.0;
@@ -48,18 +49,17 @@ class AdaptiveAppShell extends StatelessWidget {
   }
 
   Widget _buildWideLayout(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final theme = Theme.of(context);
+    final colors = context.athenaColors;
 
     return Scaffold(
       body: Row(
         children: [
           Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF111216) : Colors.white,
+              color: colors.surfaceBase,
               border: Border(
                 right: BorderSide(
-                  color: isDark ? const Color(0xFF222632) : const Color(0xFFE5E7EB),
+                  color: colors.borderSubtle,
                   width: 1.0,
                 ),
               ),
@@ -70,9 +70,7 @@ class AdaptiveAppShell extends StatelessWidget {
                 onDestinationSelected: shell.goBranch,
                 labelType: NavigationRailLabelType.all,
                 backgroundColor: Colors.transparent,
-                indicatorColor: isDark
-                    ? AppTheme.coral.withValues(alpha: 0.18)
-                    : AppTheme.coralSubtle,
+                indicatorColor: colors.accentSubtle,
                 leading: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16.0),
                   child: Column(
@@ -82,25 +80,25 @@ class AdaptiveAppShell extends StatelessWidget {
                         height: 40,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppTheme.coral.withValues(alpha: 0.12),
+                          color: context.athenaColors.accent.withValues(alpha: 0.12),
                           border: Border.all(
-                            color: AppTheme.coral.withValues(alpha: 0.3),
+                            color: context.athenaColors.accent.withValues(alpha: 0.3),
                             width: 1.5,
                           ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.auto_awesome,
-                          color: AppTheme.coral,
+                          color: context.athenaColors.accent,
                           size: 20,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'ATHENA',
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
-                          color: AppTheme.coral,
+                          letterSpacing: 0.2,
+                          color: context.athenaColors.accent,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -110,10 +108,10 @@ class AdaptiveAppShell extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E2330) : const Color(0xFFF3F4F6),
+                            color: colors.surfaceSunken,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+                              color: colors.borderSubtle,
                             ),
                           ),
                           child: Row(
@@ -122,16 +120,12 @@ class AdaptiveAppShell extends StatelessWidget {
                               Icon(
                                 Icons.search_rounded,
                                 size: 14,
-                                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                                color: colors.textSecondary,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 '⌘K',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF374151),
-                                ),
+                                style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w600, color: colors.textSecondary),
                               ),
                             ],
                           ),
@@ -143,27 +137,27 @@ class AdaptiveAppShell extends StatelessWidget {
                 destinations: const [
                   NavigationRailDestination(
                     icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.home_rounded),
                     label: Text('Feed'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.description_outlined),
-                    selectedIcon: Icon(Icons.description_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.description_rounded),
                     label: Text('Search'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.category_outlined),
-                    selectedIcon: Icon(Icons.category_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.category_rounded),
                     label: Text('Topics'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.auto_stories_outlined),
-                    selectedIcon: Icon(Icons.auto_stories_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.auto_stories_rounded),
                     label: Text('Digest'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.local_library_outlined),
-                    selectedIcon: Icon(Icons.local_library_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.local_library_rounded),
                     label: Text('Library'),
                   ),
                 ],
@@ -181,8 +175,7 @@ class AdaptiveAppShell extends StatelessWidget {
                     ),
                   ),
                 ),
-                const ComparisonTrayBar(),
-                const MiniAudioPlayer(),
+                const AthenaDock(children: [ComparisonTrayBar(), MiniAudioPlayer()]),
               ],
             ),
           ),
@@ -192,21 +185,19 @@ class AdaptiveAppShell extends StatelessWidget {
   }
 
   Widget _buildMobileLayout(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
+    final colors = context.athenaColors;
     return Scaffold(
       body: shell,
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ComparisonTrayBar(),
-          const MiniAudioPlayer(),
+          const AthenaDock(children: [ComparisonTrayBar(), MiniAudioPlayer()]),
           Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF111216) : Colors.white,
+              color: colors.surfaceBase,
               border: Border(
                 top: BorderSide(
-                  color: isDark ? const Color(0xFF222632) : const Color(0xFFE5E7EB),
+                  color: colors.borderSubtle,
                   width: 1.0,
                 ),
               ),
@@ -216,36 +207,32 @@ class AdaptiveAppShell extends StatelessWidget {
               child: NavigationBar(
                 selectedIndex: shell.currentIndex,
                 onDestinationSelected: shell.goBranch,
-                height: 64,
-                elevation: 0,
                 backgroundColor: Colors.transparent,
-                indicatorColor: isDark
-                    ? AppTheme.coral.withValues(alpha: 0.18)
-                    : AppTheme.coralSubtle,
+                indicatorColor: colors.accentSubtle,
                 destinations: const [
                   NavigationDestination(
                     icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.home_rounded),
                     label: 'Feed',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.description_outlined),
-                    selectedIcon: Icon(Icons.description_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.description_rounded),
                     label: 'Search',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.category_outlined),
-                    selectedIcon: Icon(Icons.category_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.category_rounded),
                     label: 'Topics',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.auto_stories_outlined),
-                    selectedIcon: Icon(Icons.auto_stories_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.auto_stories_rounded),
                     label: 'Digest',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.local_library_outlined),
-                    selectedIcon: Icon(Icons.local_library_rounded, color: AppTheme.coral),
+                    selectedIcon: Icon(Icons.local_library_rounded),
                     label: 'Library',
                   ),
                 ],

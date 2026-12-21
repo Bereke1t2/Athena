@@ -11,6 +11,7 @@ import '../../../core/error/failure.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/athena_top_bar.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../core/widgets/ui/ui.dart';
 import '../../annotations/presentation/widgets/annotations_sheet.dart';
 import '../../history/presentation/history_notifier.dart';
 
@@ -121,6 +122,8 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final c = context.athenaColors;
+    final t = context.athenaType;
 
     return Scaffold(
       appBar: AthenaTopBar(
@@ -140,7 +143,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
           if (_isOfflineCached)
             AthenaCircularIconButton(
               icon: Icons.offline_pin_rounded,
-              iconColor: AppTheme.coral,
+              iconColor: c.accent,
               tooltip: 'Saved offline on device',
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -172,29 +175,27 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       body: kIsWeb
           ? Center(
               child: Padding(
-                padding: const EdgeInsets.all(24.0),
+                padding: const EdgeInsets.all(AthenaSpace.xl),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.picture_as_pdf_outlined, size: 64, color: AppTheme.coral),
-                    const SizedBox(height: 16),
+                    Icon(Icons.picture_as_pdf_outlined, size: 56, color: c.accent),
+                    const SizedBox(height: AthenaSpace.lg),
                     Text(
                       widget.title ?? 'Research Paper PDF',
-                      style: theme.textTheme.titleMedium,
+                      style: t.titleSm,
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AthenaSpace.md),
                     Text(
                       'Web reader opens the direct open-access PDF in your browser.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                      style: t.bodySm,
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.open_in_new_rounded),
-                      label: const Text('Open PDF in New Tab'),
+                    const SizedBox(height: AthenaSpace.xl),
+                    AthenaButton(
+                      icon: Icons.open_in_new_rounded,
+                      label: 'Open PDF in New Tab',
                       onPressed: () {
                         if (widget.url.isNotEmpty) {
                           launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
@@ -223,12 +224,12 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: 16),
+                      CircularProgressIndicator(color: c.accent),
+                      const SizedBox(height: AthenaSpace.lg),
                       if (_total != null && _total! > 0) ...[
                         SizedBox(
                           width: 220,
-                          child: LinearProgressIndicator(value: _received / _total!),
+                          child: LinearProgressIndicator(value: _received / _total!, color: c.accent),
                         ),
                         const SizedBox(height: 8),
                       ],
@@ -236,9 +237,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                         _total != null && _total! > 0
                             ? 'Downloading… ${(_received / 1048576).toStringAsFixed(1)} / ${(_total! / 1048576).toStringAsFixed(1)} MB'
                             : 'Downloading PDF…',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: t.bodySm,
                       ),
                     ],
                   ),

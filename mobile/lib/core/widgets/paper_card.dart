@@ -4,227 +4,113 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/papers/domain/paper.dart';
 import '../theme/app_theme.dart';
 import 'state_views.dart';
+import 'ui/ui.dart';
 
 /// Card tile for a paper summary; used by feed/search/topic lists.
 class PaperCard extends StatelessWidget {
-  const PaperCard({super.key, required this.paper, this.onTap, this.badge});
+  const PaperCard({
+    super.key,
+    required this.paper,
+    this.onTap,
+    this.badge,
+    this.compact = false,
+  });
+
+  const PaperCard.compact({super.key, required this.paper, this.onTap, this.badge})
+      : compact = true;
 
   final PaperSummary paper;
   final VoidCallback? onTap;
+  final bool compact;
 
-  /// Optional leading-edge badge (e.g. relevance score in search results).
+  /// Optional trailing footer widget (e.g. relevance score in search results).
   final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final t = context.athenaType;
+    final colors = context.athenaColors;
     final abstractText = paper.abstract;
     final venue = paper.venueName.isEmpty
         ? paper.publicationType.replaceAll('_', ' ')
         : paper.venueName;
+    final meta = [if (venue.isNotEmpty) venue, if (paper.year > 0) '${paper.year}'].join(' · ');
+    final hasBadges = paper.isSeminal || paper.isOpenAccess || paper.hasCode;
 
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: isDark ? const Color(0xFF282D3B) : const Color(0xFFE5E7EB),
-          width: 1.2,
-        ),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 0 : AthenaSpace.lg,
+        vertical: AthenaSpace.xs + 2,
       ),
-      color: isDark ? const Color(0xFF161922) : Colors.white,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: AthenaCard(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top Metadata Header: Venue & Badges
-              Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF222736) : const Color(0xFFF1F3F7),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          venue,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF374151),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (paper.isSeminal) ...[
-                    Container(
-                      key: const Key('seminal-paper-badge'),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
-                          width: 1,
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.auto_awesome,
-                            size: 11,
-                            color: Color(0xFFD97706),
-                          ),
-                          SizedBox(width: 3.5),
-                          Text(
-                            'Seminal',
-                            style: TextStyle(
-                              color: Color(0xFFD97706),
-                              fontWeight: FontWeight.w900,
-                              fontSize: 9.5,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (paper.isOpenAccess) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF7675).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'OA',
-                        style: TextStyle(
-                          color: Color(0xFFFF7675),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 9.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  _Meta(
-                    icon: Icons.format_quote_rounded,
-                    label: _count(paper.citedByCount),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 10),
-
-              // Paper Title
+        padding: EdgeInsets.all(compact ? AthenaSpace.md : AthenaSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
+            const SizedBox(height: AthenaSpace.sm),
+            Text(
+              paper.title,
+              maxLines: compact ? 2 : 3,
+              overflow: TextOverflow.ellipsis,
+              style: t.titleSm,
+            ),
+            if (!compact && abstractText != null && abstractText.isNotEmpty) ...[
+              const SizedBox(height: AthenaSpace.sm),
               Text(
-                paper.title,
+                abstractText,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  height: 1.25,
-                  letterSpacing: -0.3,
-                  fontSize: 15.5,
-                  color: isDark ? Colors.white : const Color(0xFF141416),
-                ),
+                style: t.bodySm,
               ),
-
-              if (abstractText != null && abstractText.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  abstractText,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                    height: 1.4,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: 12),
-
-              // Bottom Action & Info Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            ],
+            if (hasBadges) ...[
+              const SizedBox(height: AthenaSpace.md),
+              Wrap(
+                spacing: AthenaSpace.sm,
+                runSpacing: AthenaSpace.xs,
                 children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.auto_stories_rounded,
-                          size: 13,
-                          color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            '${paper.year} · ~${((abstractText?.split(' ').length ?? 150) / 130).clamp(4, 18).round()}m digest',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                            ),
-                          ),
-                        ),
-                      ],
+                  if (paper.isSeminal)
+                    const AthenaBadge(
+                      key: Key('seminal-paper-badge'),
+                      label: 'Seminal',
+                      tone: AthenaBadgeTone.seminal,
+                      icon: Icons.auto_awesome,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (badge != null)
-                    badge!
-                  else
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF222736) : const Color(0xFFF1F3F7),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Read',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: isDark ? AppTheme.coral : const Color(0xFF141416),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 12,
-                            color: isDark ? AppTheme.coral : const Color(0xFF141416),
-                          ),
-                        ],
-                      ),
+                  if (paper.isOpenAccess)
+                    const AthenaBadge(label: 'OA', tone: AthenaBadgeTone.openAccess),
+                  if (paper.hasCode)
+                    const AthenaBadge(
+                      key: Key('code-available-badge'),
+                      label: 'Code',
+                      tone: AthenaBadgeTone.code,
+                      icon: Icons.code_rounded,
                     ),
                 ],
               ),
             ],
-          ),
+            const SizedBox(height: AthenaSpace.md),
+            Row(
+              children: [
+                Icon(Icons.format_quote_rounded, size: 16, color: colors.textMuted),
+                const SizedBox(width: AthenaSpace.xs),
+                Text(_count(paper.citedByCount), style: t.caption),
+                const Spacer(),
+                if (badge != null)
+                  badge!
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Read', style: t.label.copyWith(color: colors.accent)),
+                      const SizedBox(width: AthenaSpace.xs),
+                      Icon(Icons.arrow_forward_rounded, size: 16, color: colors.accent),
+                    ],
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -233,31 +119,6 @@ class PaperCard extends StatelessWidget {
   static String _count(int n) => n >= 1000
       ? '${(n / 1000).toStringAsFixed(n >= 10000 ? 0 : 1)}k'
       : '$n';
-}
-
-class _Meta extends StatelessWidget {
-  const _Meta({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: theme.colorScheme.outline),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// Generic list view over an [AsyncValue] of a list, rendering the four
@@ -360,8 +221,7 @@ class _SkeletonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final shade = theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.7);
+    final shade = context.athenaColors.surfaceSunken;
     Widget bar(double w, double h) => Container(
           width: w,
           height: h,
@@ -403,7 +263,6 @@ class FeaturedPaperCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -422,9 +281,7 @@ class FeaturedPaperCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
                   gradient: LinearGradient(
-                    colors: isDark
-                        ? [theme.colorScheme.primary, theme.colorScheme.tertiary]
-                        : [const Color(0xFF4C5BD4), const Color(0xFF8C52FF)],
+                    colors: [context.athenaColors.audioIndigo, context.athenaColors.aiViolet],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -453,22 +310,13 @@ class FeaturedPaperCard extends StatelessWidget {
                             ),
                             child: Text(
                               '${paper.year}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style: context.athenaType.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
                             ),
                           ),
                           const Spacer(),
                           Text(
                             paper.publicationType.replaceAll('_', ' ').toUpperCase(),
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 8,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                            ),
+                            style: context.athenaType.caption.copyWith(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w800),
                           ),
                         ],
                       ),
@@ -500,10 +348,7 @@ class FeaturedPaperCard extends StatelessWidget {
                             paper.venueName.isNotEmpty ? paper.venueName : 'Researcher',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
+                            style: context.athenaType.caption.copyWith(color: context.athenaColors.textPrimary, fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
@@ -514,11 +359,7 @@ class FeaturedPaperCard extends StatelessWidget {
                       paper.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        height: 1.25,
-                        fontSize: 14,
-                      ),
+                      style: context.athenaType.body.copyWith(fontWeight: FontWeight.w600, height: 1.25),
                     ),
                     if (paper.abstract != null && paper.abstract!.isNotEmpty) ...[
                       const SizedBox(height: 4),
@@ -526,11 +367,7 @@ class FeaturedPaperCard extends StatelessWidget {
                         paper.abstract!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.3,
-                          fontSize: 11,
-                        ),
+                        style: context.athenaType.caption,
                       ),
                     ],
                   ],
@@ -554,7 +391,6 @@ class TopPaperCoverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       width: 110,
@@ -572,9 +408,7 @@ class TopPaperCoverCard extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 gradient: LinearGradient(
-                  colors: isDark
-                      ? [theme.colorScheme.secondary, theme.colorScheme.primary]
-                      : [const Color(0xFF3F51B5), const Color(0xFF00BCD4)],
+                  colors: [context.athenaColors.codeViolet, context.athenaColors.audioIndigo],
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
                 ),
@@ -598,16 +432,12 @@ class TopPaperCoverCard extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFF9800),
+                              color: AthenaPalette.amber,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
+                            child: Text(
                               'OA',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: context.athenaType.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
                             ),
                           ),
                         const Spacer(),
@@ -615,12 +445,7 @@ class TopPaperCoverCard extends StatelessWidget {
                           paper.title,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            height: 1.2,
-                          ),
+                          style: context.athenaType.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.2),
                         ),
                       ],
                     ),

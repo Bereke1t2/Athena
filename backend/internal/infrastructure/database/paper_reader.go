@@ -17,14 +17,15 @@ import (
 
 const summaryCols = `p.id, p.title, p.abstract, p.publication_date, p.publication_year,
 	COALESCE(p.venue_name, ''), p.publication_type::text, p.oa_status::text, p.is_open_access,
-	p.cited_by_count, COALESCE(p.authority_score, 0.0), COALESCE(p.is_seminal, false)`
+	p.cited_by_count, COALESCE(p.authority_score, 0.0), COALESCE(p.is_seminal, false),
+	COALESCE(p.has_code, false), COALESCE(p.primary_code_url, '')`
 
 func scanSummary(row pgx.Row) (research.PaperSummary, error) {
 	var s research.PaperSummary
 	var pubType, oaStatus string
 	err := row.Scan(&s.ID, &s.Title, &s.Abstract, &s.PublishedOn, &s.Year,
 		&s.VenueName, &pubType, &oaStatus, &s.IsOpenAccess, &s.CitedByCount,
-		&s.AuthorityScore, &s.IsSeminal)
+		&s.AuthorityScore, &s.IsSeminal, &s.HasCode, &s.PrimaryCodeURL)
 	if err != nil {
 		return s, err
 	}
@@ -46,6 +47,7 @@ func (s *PaperStore) GetDetailByID(ctx context.Context, id uuid.UUID) (research.
 	err := row.Scan(&d.Summary.ID, &d.Summary.Title, &d.Summary.Abstract,
 		&d.Summary.PublishedOn, &d.Summary.Year, &d.Summary.VenueName,
 		&pubType, &oaStatus, &d.Summary.IsOpenAccess, &d.Summary.CitedByCount,
+		&d.Summary.AuthorityScore, &d.Summary.IsSeminal, &d.Summary.HasCode, &d.Summary.PrimaryCodeURL,
 		&d.Language, &d.License, &d.BestOAURL, &d.DOI, &d.ArxivID,
 		&d.ReferenceCount, &d.CreatedAt, &d.UpdatedAt)
 	switch {
@@ -135,8 +137,83 @@ func (s *PaperStore) GetDetailByID(ctx context.Context, id uuid.UUID) (research.
 		}
 		d.SourceSlugs = append(d.SourceSlugs, slug)
 	}
-	err = rows.Err()
-	return d, err
+	if err := rows.Err(); err != nil {
+		return d, err
+	}
+
+	// 1. Load persisted code repositories if table exists
+	codeRows, err := s.pool.Query(ctx, `
+		SELECT url, platform, owner, repo_name, description, is_official, stars_count
+		FROM paper_code_repositories WHERE paper_id = $1
+		ORDER BY is_official DESC, stars_count DESC, created_at`, id)
+	if err == nil {
+		defer codeRows.Close()
+		for codeRows.Next() {
+			var repo research.CodeRepository
+			var platform string
+			if err := codeRows.Scan(&repo.URL, &platform, &repo.Owner, &repo.RepoName,
+				&repo.Description, &repo.IsOfficial, &repo.StarsCount); err == nil {
+				repo.Platform = research.CodePlatform(platform)
+				d.CodeRepositories = append(d.CodeRepositories, repo)
+			}
+		}
+	}
+
+	// 2. Load persisted datasets if table exists
+	dsRows, err := s.pool.Query(ctx, `
+		SELECT url, platform, name, description
+		FROM paper_datasets WHERE paper_id = $1
+		ORDER BY created_at`, id)
+	if err == nil {
+		defer dsRows.Close()
+		for dsRows.Next() {
+			var ds research.DatasetReference
+			var platform string
+			if err := dsRows.Scan(&ds.URL, &platform, &ds.Name, &ds.Description); err == nil {
+				ds.Platform = research.DatasetPlatform(platform)
+				d.Datasets = append(d.Datasets, ds)
+			}
+		}
+	}
+
+	// 3. Automated Artifact Intelligence Fallback:
+	// If no explicit DB records exist, dynamically extract open code repositories
+	// and dataset links from the paper's abstract and version URLs.
+	if len(d.CodeRepositories) == 0 && len(d.Datasets) == 0 {
+		var versionURLs []string
+		for _, v := range d.Versions {
+			versionURLs = append(versionURLs, v.URL)
+		}
+		abs := ""
+		if d.Summary.Abstract != nil {
+			abs = *d.Summary.Abstract
+		}
+		extractedRepos, extractedDatasets := research.ExtractArtifacts(abs, versionURLs)
+		if len(d.CodeRepositories) == 0 && len(extractedRepos) > 0 {
+			d.CodeRepositories = extractedRepos
+			d.Summary.HasCode = true
+			if d.Summary.PrimaryCodeURL == "" {
+				d.Summary.PrimaryCodeURL = extractedRepos[0].URL
+			}
+		}
+		if len(d.Datasets) == 0 && len(extractedDatasets) > 0 {
+			d.Datasets = extractedDatasets
+		}
+	} else if len(d.CodeRepositories) > 0 {
+		d.Summary.HasCode = true
+		if d.Summary.PrimaryCodeURL == "" {
+			d.Summary.PrimaryCodeURL = d.CodeRepositories[0].URL
+		}
+	}
+
+	if d.CodeRepositories == nil {
+		d.CodeRepositories = []research.CodeRepository{}
+	}
+	if d.Datasets == nil {
+		d.Datasets = []research.DatasetReference{}
+	}
+
+	return d, nil
 }
 
 // FindIDByIdentifier resolves an external identifier to a stored paper ID.
@@ -893,4 +970,122 @@ func (s *PaperStore) GetCitationGraph(ctx context.Context, paperID uuid.UUID, ma
 		TotalNodes: len(nodes),
 		TotalEdges: len(edges),
 	}, nil
+}
+
+// GetAuthorByID returns an author's profile with computed publication and citation metrics.
+func (s *PaperStore) GetAuthorByID(ctx context.Context, id uuid.UUID) (research.AuthorDetail, error) {
+	var a research.AuthorDetail
+	var metaBytes []byte
+	var orcid *string
+
+	err := s.pool.QueryRow(ctx, `
+		SELECT
+			a.id, a.display_name, a.name_normalized, a.orcid, a.h_index,
+			a.metadata, a.created_at, a.updated_at,
+			COUNT(DISTINCT pa.paper_id)::int as paper_count,
+			COALESCE(SUM(p.cited_by_count), 0)::int as citation_count
+		FROM authors a
+		LEFT JOIN paper_authors pa ON pa.author_id = a.id
+		LEFT JOIN papers p ON p.id = pa.paper_id
+		WHERE a.id = $1
+		GROUP BY a.id, a.display_name, a.name_normalized, a.orcid, a.h_index, a.metadata, a.created_at, a.updated_at`,
+		id,
+	).Scan(
+		&a.ID, &a.DisplayName, &a.NameNormalized, &orcid, &a.HIndex,
+		&metaBytes, &a.CreatedAt, &a.UpdatedAt,
+		&a.PaperCount, &a.CitationCount,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, research.ErrNotFound
+	}
+	if err != nil {
+		return a, fmt.Errorf("author detail: %w", err)
+	}
+	if orcid != nil {
+		a.ORCID = *orcid
+	}
+	if len(metaBytes) > 0 {
+		_ = json.Unmarshal(metaBytes, &a.Metadata)
+	}
+
+	// Distinct affiliations from paper_authors
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT unnest(affiliation)
+		FROM paper_authors
+		WHERE author_id = $1 AND array_length(affiliation, 1) > 0
+		LIMIT 10`, id)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var aff string
+			if err := rows.Scan(&aff); err == nil && aff != "" {
+				a.Affiliations = append(a.Affiliations, aff)
+			}
+		}
+	}
+	if a.Affiliations == nil {
+		a.Affiliations = []string{}
+	}
+
+	return a, nil
+}
+
+// ListPapersByAuthor returns papers authored by the specified author with sorting and pagination.
+func (s *PaperStore) ListPapersByAuthor(ctx context.Context, authorID uuid.UUID, sort string, limit int, offset int) ([]research.PaperSummary, int, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	var total int
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(DISTINCT paper_id)
+		FROM paper_authors
+		WHERE author_id = $1`, authorID).Scan(&total)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count author papers: %w", err)
+	}
+
+	orderClause := "p.cited_by_count DESC, p.publication_date DESC NULLS LAST"
+	switch sort {
+	case "recent":
+		orderClause = "p.publication_date DESC NULLS LAST, p.created_at DESC"
+	case "title":
+		orderClause = "p.title ASC"
+	case "citations":
+		orderClause = "p.cited_by_count DESC, p.publication_date DESC NULLS LAST"
+	}
+
+	q := fmt.Sprintf(`
+		SELECT `+summaryCols+`
+		FROM paper_authors pa
+		JOIN papers p ON p.id = pa.paper_id
+		WHERE pa.author_id = $1
+		ORDER BY %s
+		LIMIT $2 OFFSET $3`, orderClause)
+
+	rows, err := s.pool.Query(ctx, q, authorID, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list author papers: %w", err)
+	}
+	defer rows.Close()
+
+	var papers []research.PaperSummary
+	for rows.Next() {
+		s, err := scanSummary(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		papers = append(papers, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if papers == nil {
+		papers = []research.PaperSummary{}
+	}
+
+	return papers, total, nil
 }

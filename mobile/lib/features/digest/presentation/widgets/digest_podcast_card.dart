@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/ui/ui.dart';
 import '../../../papers/presentation/audio_player_notifier.dart';
 import '../digest_notifier.dart';
 
@@ -18,7 +19,13 @@ class _DigestPodcastCardState extends ConsumerState<DigestPodcastCard> {
   bool _isChaptersExpanded = false;
   String _selectedVoice = 'Alloy';
 
-  static const List<String> _voices = ['Alloy', 'Nova', 'Echo', 'Onyx', 'Shimmer'];
+  static const List<String> _voices = [
+    'Alloy',
+    'Nova',
+    'Echo',
+    'Onyx',
+    'Shimmer'
+  ];
 
   static String _formatTimestamp(Duration d) {
     final m = d.inMinutes.toString().padLeft(2, '0');
@@ -56,8 +63,8 @@ class _DigestPodcastCardState extends ConsumerState<DigestPodcastCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final t = context.athenaType;
+    final c = context.athenaColors;
     final digestState = ref.watch(digestNotifierProvider);
     final audioState = ref.watch(audioPlayerProvider);
 
@@ -70,333 +77,209 @@ class _DigestPodcastCardState extends ConsumerState<DigestPodcastCard> {
     final chapters = track?.chapters ?? const [];
     final currentChapterIdx = isThisTrack ? audioState.currentChapterIndex : 1;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF1E2230), const Color(0xFF131620)]
-              : [Colors.white, const Color(0xFFF8FAFC)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark
-              ? AppTheme.coral.withValues(alpha: 0.35)
-              : AppTheme.coral.withValues(alpha: 0.25),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.coral.withValues(alpha: isDark ? 0.08 : 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return AthenaCard(
+      padding: const EdgeInsets.all(AthenaSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Badge Row
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: AppTheme.coral.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.headphones_rounded, color: AppTheme.coral, size: 16),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'ATHENA PODCAST · WEEKLY BRIEFING',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
-                    color: AppTheme.coral,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF262C3A) : const Color(0xFFE5E7EB),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 11,
-                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      track != null
-                          ? '${track.totalDuration.inMinutes} MIN EPISODE'
-                          : '8 MIN EPISODE',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF4B5563),
-                      ),
-                    ),
-                  ],
-                ),
+              Icon(Icons.headphones_rounded, color: c.audioIndigo, size: 20),
+              const SizedBox(width: AthenaSpace.sm),
+              Expanded(
+                  child: Text('ATHENA PODCAST · WEEKLY BRIEFING',
+                      style: t.caption)),
+              AthenaBadge(
+                label: track != null
+                    ? '${track.totalDuration.inMinutes} MIN EPISODE'
+                    : '8 MIN EPISODE',
+                icon: Icons.schedule_rounded,
               ),
             ],
           ),
-
-          const SizedBox(height: 12),
-
-          // Title & Description
-          Text(
-            'The Week in Science: Multidisciplinary Insights',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              fontSize: 16.5,
-            ),
-          ),
-          const SizedBox(height: 5),
+          const SizedBox(height: AthenaSpace.md),
+          Text('The Week in Science: Multidisciplinary Insights',
+              style: t.titleSm),
+          const SizedBox(height: AthenaSpace.xs),
           Text(
             'Listen to a continuous speech-ready audio synthesis covering breakthroughs across your topics, structured with chapter timestamps.',
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.4,
-              color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF4B5563),
-            ),
+            style: t.bodySm,
           ),
-
-          const SizedBox(height: 16),
-
-          // Action Controls Row
+          const SizedBox(height: AthenaSpace.lg),
           Row(
             children: [
-              // Main Play / Pause Button
               Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.coral,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: digestState.isSynthesizingAudio
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : Icon(
-                          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          size: 20,
-                        ),
-                  label: Text(
-                    digestState.isSynthesizingAudio
-                        ? 'Synthesizing Audio...'
-                        : (isPlaying
-                            ? 'Pause Briefing'
-                            : (track != null ? 'Listen to Briefing' : 'Synthesize & Listen')),
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                  ),
+                child: AthenaButton(
+                  label: digestState.isSynthesizingAudio
+                      ? 'Synthesizing Audio...'
+                      : (isPlaying
+                          ? 'Pause Briefing'
+                          : (track != null
+                              ? 'Listen to Briefing'
+                              : 'Synthesize & Listen')),
+                  icon: isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  loading: digestState.isSynthesizingAudio,
+                  expand: true,
                   onPressed: digestState.isSynthesizingAudio
                       ? null
                       : () => _handlePlayAction(digestState),
                 ),
               ),
-              const SizedBox(width: 8),
-
-              // Voice Selector Dropdown
+              const SizedBox(width: AthenaSpace.sm),
               PopupMenuButton<String>(
                 tooltip: 'Select Voice',
                 initialValue: _selectedVoice,
-                onSelected: (v) {
-                  setState(() {
-                    _selectedVoice = v;
-                  });
-                },
+                onSelected: (v) => setState(() => _selectedVoice = v),
                 itemBuilder: (ctx) => [
                   for (final v in _voices)
                     PopupMenuItem(
                       value: v,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.record_voice_over_rounded,
-                            size: 16,
-                            color: _selectedVoice == v ? AppTheme.coral : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(v, style: TextStyle(fontWeight: _selectedVoice == v ? FontWeight.w800 : FontWeight.normal)),
-                        ],
+                      child: Text(
+                        v,
+                        style: t.body.copyWith(
+                          fontWeight: _selectedVoice == v
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
                       ),
                     ),
                 ],
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AthenaSpace.md, vertical: AthenaSpace.md),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF222736) : const Color(0xFFF1F3F7),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isDark ? const Color(0xFF333B4F) : const Color(0xFFD1D5DB),
-                    ),
+                    color: c.surfaceSunken,
+                    borderRadius: AthenaRadius.mdAll,
+                    border: Border.all(color: c.borderSubtle),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.record_voice_over_rounded, size: 15),
-                      const SizedBox(width: 5),
-                      Text(
-                        _selectedVoice,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(Icons.arrow_drop_down, size: 16),
+                      Text(_selectedVoice, style: t.label),
+                      Icon(Icons.arrow_drop_down,
+                          size: 20, color: c.textSecondary),
                     ],
                   ),
                 ),
               ),
-
-              const SizedBox(width: 6),
-
-              // Full Player Launcher
-              IconButton(
-                icon: const Icon(Icons.open_in_full_rounded, size: 18),
+              const SizedBox(width: AthenaSpace.sm),
+              AthenaIconButton(
+                icon: Icons.open_in_full_rounded,
                 tooltip: 'Open Full Audio Studio',
-                style: IconButton.styleFrom(
-                  backgroundColor: isDark ? const Color(0xFF222736) : const Color(0xFFF1F3F7),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: () {
-                  context.push('/player');
-                },
+                onPressed: () => context.push('/player'),
               ),
             ],
           ),
-
-          // Chapter Markers Section (if chapters available)
           if (chapters.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Divider(height: 18),
+            const SizedBox(height: AthenaSpace.md),
             InkWell(
-              onTap: () {
-                setState(() {
-                  _isChaptersExpanded = !_isChaptersExpanded;
-                });
-              },
-              borderRadius: BorderRadius.circular(8),
+              onTap: () =>
+                  setState(() => _isChaptersExpanded = !_isChaptersExpanded),
+              borderRadius: AthenaRadius.smAll,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: AthenaSpace.sm),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.list_rounded, size: 16, color: AppTheme.coral),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${chapters.length} CHAPTERS · TIMELINE',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                            color: AppTheme.coral,
-                          ),
-                        ),
-                      ],
-                    ),
+                    Expanded(
+                        child: Text('${chapters.length} CHAPTERS · TIMELINE',
+                            style: t.label)),
                     Icon(
                       _isChaptersExpanded
                           ? Icons.keyboard_arrow_up_rounded
                           : Icons.keyboard_arrow_down_rounded,
                       size: 20,
-                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                      color: c.textSecondary,
                     ),
                   ],
                 ),
               ),
             ),
-
-            if (_isChaptersExpanded) ...[
-              const SizedBox(height: 8),
+            if (_isChaptersExpanded)
               for (final ch in chapters)
-                InkWell(
+                _ChapterRow(
+                  timestamp: _formatTimestamp(ch.startOffset),
+                  title: ch.title,
+                  active: isThisTrack && currentChapterIdx == ch.index,
+                  playing: isPlaying,
                   onTap: () {
                     if (isThisTrack) {
-                      ref.read(audioPlayerProvider.notifier).seekTo(ch.startOffset);
+                      ref
+                          .read(audioPlayerProvider.notifier)
+                          .seekTo(ch.startOffset);
                     } else if (track != null) {
-                      ref.read(audioPlayerProvider.notifier).playTrack(track).then((_) {
-                        ref.read(audioPlayerProvider.notifier).seekTo(ch.startOffset);
+                      ref
+                          .read(audioPlayerProvider.notifier)
+                          .playTrack(track)
+                          .then((_) {
+                        ref
+                            .read(audioPlayerProvider.notifier)
+                            .seekTo(ch.startOffset);
                       });
                     }
                   },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: (isThisTrack && currentChapterIdx == ch.index)
-                          ? AppTheme.coral.withValues(alpha: 0.12)
-                          : (isDark ? const Color(0xFF191D28) : const Color(0xFFF8FAFC)),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: (isThisTrack && currentChapterIdx == ch.index)
-                            ? AppTheme.coral.withValues(alpha: 0.4)
-                            : Colors.transparent,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          _formatTimestamp(ch.startOffset),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: 'monospace',
-                            color: (isThisTrack && currentChapterIdx == ch.index)
-                                ? AppTheme.coral
-                                : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            ch.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: (isThisTrack && currentChapterIdx == ch.index)
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                              color: isDark ? Colors.white : const Color(0xFF141416),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          (isThisTrack && currentChapterIdx == ch.index && isPlaying)
-                              ? Icons.graphic_eq_rounded
-                              : Icons.play_circle_outline_rounded,
-                          size: 16,
-                          color: (isThisTrack && currentChapterIdx == ch.index)
-                              ? AppTheme.coral
-                              : (isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF)),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
-            ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ChapterRow extends StatelessWidget {
+  const _ChapterRow({
+    required this.timestamp,
+    required this.title,
+    required this.active,
+    required this.playing,
+    required this.onTap,
+  });
+
+  final String timestamp;
+  final String title;
+  final bool active;
+  final bool playing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.athenaType;
+    final c = context.athenaColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AthenaRadius.smAll,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+            vertical: AthenaSpace.sm, horizontal: AthenaSpace.xs),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 48,
+              child: Text(timestamp,
+                  style: t.caption
+                      .copyWith(color: active ? c.accent : c.textMuted)),
+            ),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.body.copyWith(
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? c.accent : c.textPrimary,
+                ),
+              ),
+            ),
+            Icon(
+              active && playing
+                  ? Icons.graphic_eq_rounded
+                  : Icons.play_circle_outline_rounded,
+              size: 20,
+              color: active ? c.accent : c.textMuted,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -103,7 +103,6 @@ class _ResearchSplitWorkspaceState
           return widget.mainPane;
         }
 
-        final isDark = Theme.of(context).brightness == Brightness.dark;
 
         return Row(
           children: [
@@ -117,35 +116,35 @@ class _ResearchSplitWorkspaceState
             VerticalDivider(
               width: 1,
               thickness: 1,
-              color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+              color: context.athenaColors.borderSubtle,
             ),
 
             // Right Pane (40% productivity workbench)
             if (_isSidebarVisible)
               Expanded(
                 flex: 4,
-                child: _buildProductivitySidebar(context, isDark),
+                child: _buildProductivitySidebar(context),
               )
             else if (widget.canCollapse)
-              _buildCollapsedRail(context, isDark),
+              _buildCollapsedRail(context),
           ],
         );
       },
     );
   }
 
-  Widget _buildCollapsedRail(BuildContext context, bool isDark) {
+  Widget _buildCollapsedRail(BuildContext context) {
     final annotationsAsync = ref.watch(paperAnnotationsProvider(widget.paperId));
     final count = annotationsAsync.valueOrNull?.length ?? 0;
 
     return Material(
-      color: isDark ? const Color(0xFF161922) : const Color(0xFFF9FAFB),
+      color: context.athenaColors.surfaceSunken,
       child: Container(
         width: 48,
         decoration: BoxDecoration(
           border: Border(
             left: BorderSide(
-              color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+              color: context.athenaColors.borderSubtle,
             ),
           ),
         ),
@@ -163,7 +162,7 @@ class _ResearchSplitWorkspaceState
             ),
             const Divider(height: 20),
             IconButton(
-              icon: const Icon(Icons.auto_awesome, color: AppTheme.coral, size: 20),
+              icon: Icon(Icons.auto_awesome, color: context.athenaColors.accent, size: 20),
               tooltip: 'Open AI Assistant',
               onPressed: () {
                 setState(() {
@@ -192,19 +191,15 @@ class _ResearchSplitWorkspaceState
                     top: 4,
                     child: Container(
                       padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppTheme.coral,
+                      decoration: BoxDecoration(
+                        color: context.athenaColors.accent,
                         shape: BoxShape.circle,
                       ),
                       constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                       child: Center(
                         child: Text(
                           '$count',
-                          style: const TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
+                          style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: Colors.white),
                         ),
                       ),
                     ),
@@ -217,17 +212,17 @@ class _ResearchSplitWorkspaceState
     );
   }
 
-  Widget _buildSidebarHeader(BuildContext context, bool isDark) {
+  Widget _buildSidebarHeader(BuildContext context) {
     final annotationsAsync = ref.watch(paperAnnotationsProvider(widget.paperId));
     final count = annotationsAsync.valueOrNull?.length ?? 0;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF161922) : const Color(0xFFF9FAFB),
+        color: context.athenaColors.surfaceSunken,
         border: Border(
           bottom: BorderSide(
-            color: isDark ? const Color(0xFF262C3A) : const Color(0xFFE5E7EB),
+            color: context.athenaColors.borderSubtle,
           ),
         ),
       ),
@@ -250,7 +245,7 @@ class _ResearchSplitWorkspaceState
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: _activeTab == ResearchSidebarTab.chat
-                            ? AppTheme.coral.withValues(alpha: 0.15)
+                            ? context.athenaColors.accent.withValues(alpha: 0.15)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -260,19 +255,15 @@ class _ResearchSplitWorkspaceState
                             Icons.auto_awesome,
                             size: 15,
                             color: _activeTab == ResearchSidebarTab.chat
-                                ? AppTheme.coral
-                                : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
+                                ? context.athenaColors.accent
+                                : (context.athenaColors.textSecondary),
                           ),
                           const SizedBox(width: 6),
                           Text(
                             'AI Assistant',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: _activeTab == ResearchSidebarTab.chat
-                                  ? AppTheme.coral
-                                  : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
-                            ),
+                            style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: _activeTab == ResearchSidebarTab.chat
+                                  ? context.athenaColors.accent
+                                  : (context.athenaColors.textSecondary)),
                           ),
                         ],
                       ),
@@ -292,7 +283,7 @@ class _ResearchSplitWorkspaceState
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: _activeTab == ResearchSidebarTab.annotations
-                            ? AppTheme.coral.withValues(alpha: 0.15)
+                            ? context.athenaColors.accent.withValues(alpha: 0.15)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -302,19 +293,15 @@ class _ResearchSplitWorkspaceState
                             Icons.edit_note_rounded,
                             size: 16,
                             color: _activeTab == ResearchSidebarTab.annotations
-                                ? AppTheme.coral
-                                : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
+                                ? context.athenaColors.accent
+                                : (context.athenaColors.textSecondary),
                           ),
                           const SizedBox(width: 5),
                           Text(
                             'Notes & Highlights ($count)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: _activeTab == ResearchSidebarTab.annotations
-                                  ? AppTheme.coral
-                                  : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280)),
-                            ),
+                            style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w800, color: _activeTab == ResearchSidebarTab.annotations
+                                  ? context.athenaColors.accent
+                                  : (context.athenaColors.textSecondary)),
                           ),
                         ],
                       ),
@@ -342,23 +329,23 @@ class _ResearchSplitWorkspaceState
     );
   }
 
-  Widget _buildProductivitySidebar(BuildContext context, bool isDark) {
+  Widget _buildProductivitySidebar(BuildContext context) {
     return Material(
-      color: isDark ? const Color(0xFF0F1117) : Colors.white,
+      color: context.athenaColors.surfaceBase,
       child: Column(
         children: [
-          _buildSidebarHeader(context, isDark),
+          _buildSidebarHeader(context),
           Expanded(
             child: _activeTab == ResearchSidebarTab.chat
-                ? _buildChatPane(context, isDark)
-                : _buildAnnotationsPane(context, isDark),
+                ? _buildChatPane(context)
+                : _buildAnnotationsPane(context),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildChatPane(BuildContext context, bool isDark) {
+  Widget _buildChatPane(BuildContext context) {
     final chatState = ref.watch(chatThreadProvider(widget.paperId));
 
     return Column(
@@ -366,7 +353,7 @@ class _ResearchSplitWorkspaceState
         // Messages list
         Expanded(
           child: chatState.messages.isEmpty && chatState.streaming.isEmpty
-              ? _buildChatEmptyState(isDark)
+              ? _buildChatEmptyState()
               : ListView.builder(
                   controller: _chatScrollController,
                   padding: const EdgeInsets.all(14),
@@ -374,9 +361,9 @@ class _ResearchSplitWorkspaceState
                   itemBuilder: (context, index) {
                     if (index < chatState.messages.length) {
                       final msg = chatState.messages[index];
-                      return _buildMessageBubble(msg, isDark);
+                      return _buildMessageBubble(msg);
                     } else {
-                      return _buildStreamingBubble(chatState.streaming, isDark);
+                      return _buildStreamingBubble(chatState.streaming);
                     }
                   },
                 ),
@@ -389,9 +376,9 @@ class _ResearchSplitWorkspaceState
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
-              _buildPromptChip('Synthesize breakthrough', isDark),
-              _buildPromptChip('Key methodology', isDark),
-              _buildPromptChip('Limitations & caveats', isDark),
+              _buildPromptChip('Synthesize breakthrough'),
+              _buildPromptChip('Key methodology'),
+              _buildPromptChip('Limitations & caveats'),
             ],
           ),
         ),
@@ -400,10 +387,10 @@ class _ResearchSplitWorkspaceState
         Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF161922) : Colors.white,
+            color: context.athenaColors.surfaceBase,
             border: Border(
               top: BorderSide(
-                color: isDark ? const Color(0xFF262C3A) : const Color(0xFFE5E7EB),
+                color: context.athenaColors.borderSubtle,
               ),
             ),
           ),
@@ -415,26 +402,23 @@ class _ResearchSplitWorkspaceState
                   onSubmitted: _sendChatPrompt,
                   decoration: InputDecoration(
                     hintText: 'Ask AI grounded on this paper...',
-                    hintStyle: TextStyle(
-                      fontSize: 12.5,
-                      color: isDark ? const Color(0xFF6B7280) : const Color(0xFF9CA3AF),
-                    ),
+                    hintStyle: context.athenaType.caption.copyWith(color: context.athenaColors.textMuted),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide(
-                        color: isDark ? const Color(0xFF373D4E) : const Color(0xFFD1D5DB),
+                        color: context.athenaColors.borderStrong,
                       ),
                     ),
                   ),
-                  style: const TextStyle(fontSize: 13),
+                  style: context.athenaType.bodySm.copyWith(color: context.athenaType.color),
                 ),
               ),
               const SizedBox(width: 8),
               IconButton(
                 style: IconButton.styleFrom(
-                  backgroundColor: AppTheme.coral,
+                  backgroundColor: context.athenaColors.accent,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
@@ -456,7 +440,7 @@ class _ResearchSplitWorkspaceState
     );
   }
 
-  Widget _buildChatEmptyState(bool isDark) {
+  Widget _buildChatEmptyState() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -466,29 +450,21 @@ class _ResearchSplitWorkspaceState
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.coral.withValues(alpha: 0.12),
+                color: context.athenaColors.accent.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.auto_awesome, size: 28, color: AppTheme.coral),
+              child: Icon(Icons.auto_awesome, size: 28, color: context.athenaColors.accent),
             ),
             const SizedBox(height: 12),
             Text(
               'Grounded Research Assistant',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: isDark ? Colors.white : const Color(0xFF141416),
-              ),
+              style: context.athenaType.body.copyWith(fontWeight: FontWeight.w800, color: context.athenaColors.textPrimary),
             ),
             const SizedBox(height: 6),
             Text(
               'Ask deep questions grounded strictly in the full text and methodology of "${widget.paperTitle}".',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                height: 1.35,
-              ),
+              style: context.athenaType.caption.copyWith(color: context.athenaColors.textSecondary, height: 1.35),
             ),
           ],
         ),
@@ -496,23 +472,23 @@ class _ResearchSplitWorkspaceState
     );
   }
 
-  Widget _buildPromptChip(String prompt, bool isDark) {
+  Widget _buildPromptChip(String prompt) {
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: ActionChip(
-        label: Text(prompt, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+        label: Text(prompt, style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w600, color: context.athenaType.color)),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         visualDensity: VisualDensity.compact,
-        backgroundColor: isDark ? const Color(0xFF1E2330) : const Color(0xFFF3F4F6),
+        backgroundColor: context.athenaColors.surfaceSunken,
         side: BorderSide(
-          color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+          color: context.athenaColors.borderSubtle,
         ),
         onPressed: () => _sendChatPrompt(prompt),
       ),
     );
   }
 
-  Widget _buildMessageBubble(ChatMessage message, bool isDark) {
+  Widget _buildMessageBubble(ChatMessage message) {
     final isUser = message.role == 'user';
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -522,39 +498,31 @@ class _ResearchSplitWorkspaceState
         constraints: const BoxConstraints(maxWidth: 380),
         decoration: BoxDecoration(
           color: isUser
-              ? AppTheme.coral
-              : (isDark ? const Color(0xFF1E2330) : const Color(0xFFF3F4F6)),
+              ? context.athenaColors.accent
+              : (context.athenaColors.surfaceSunken),
           borderRadius: BorderRadius.circular(12),
         ),
         child: isUser
             ? Text(
                 message.content,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+                style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w600, color: Colors.white),
               )
             : AiFormattedText(
                 text: message.content,
-                baseStyle: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
-                  color: isDark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
-                ),
+                baseStyle: context.athenaType.caption.copyWith(height: 1.4, color: context.athenaColors.textPrimary),
               ),
       ),
     );
   }
 
-  Widget _buildStreamingBubble(String text, bool isDark) {
+  Widget _buildStreamingBubble(String text) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E2330) : const Color(0xFFF3F4F6),
+          color: context.athenaColors.surfaceSunken,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -562,29 +530,21 @@ class _ResearchSplitWorkspaceState
           children: [
             AiFormattedText(
               text: text,
-              baseStyle: TextStyle(
-                fontSize: 12.5,
-                height: 1.4,
-                color: isDark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
-              ),
+              baseStyle: context.athenaType.caption.copyWith(height: 1.4, color: context.athenaColors.textPrimary),
             ),
             const SizedBox(height: 4),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 8,
                   height: 8,
-                  child: CircularProgressIndicator(strokeWidth: 1.5, color: AppTheme.coral),
+                  child: CircularProgressIndicator(strokeWidth: 1.5, color: context.athenaColors.accent),
                 ),
                 const SizedBox(width: 6),
                 Text(
                   'Synthesizing...',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                  ),
+                  style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w700, color: context.athenaColors.textSecondary),
                 ),
               ],
             ),
@@ -594,11 +554,11 @@ class _ResearchSplitWorkspaceState
     );
   }
 
-  Widget _buildAnnotationsPane(BuildContext context, bool isDark) {
+  Widget _buildAnnotationsPane(BuildContext context) {
     final annotationsAsync = ref.watch(paperAnnotationsProvider(widget.paperId));
 
     return annotationsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.coral)),
+      loading: () => Center(child: CircularProgressIndicator(color: context.athenaColors.accent)),
       error: (err, _) => Center(child: Text('Failed to load notes: $err')),
       data: (items) {
         final filtered = _selectedColorFilter == null
@@ -613,7 +573,7 @@ class _ResearchSplitWorkspaceState
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
-                    color: isDark ? const Color(0xFF262C3A) : const Color(0xFFE5E7EB),
+                    color: context.athenaColors.borderSubtle,
                   ),
                 ),
               ),
@@ -625,7 +585,7 @@ class _ResearchSplitWorkspaceState
                       child: Row(
                         children: [
                           ChoiceChip(
-                            label: const Text('All', style: TextStyle(fontSize: 11)),
+                            label: Text('All', style: context.athenaType.caption.copyWith(color: context.athenaType.color)),
                             selected: _selectedColorFilter == null,
                             visualDensity: VisualDensity.compact,
                             onSelected: (_) {
@@ -640,7 +600,7 @@ class _ResearchSplitWorkspaceState
                               padding: const EdgeInsets.only(right: 4),
                               child: ChoiceChip(
                                 avatar: CircleAvatar(backgroundColor: Color(c.colorHex), radius: 5),
-                                label: Text(c.code, style: const TextStyle(fontSize: 11)),
+                                label: Text(c.code, style: context.athenaType.caption.copyWith(color: context.athenaType.color)),
                                 selected: _selectedColorFilter == c,
                                 visualDensity: VisualDensity.compact,
                                 onSelected: (selected) {
@@ -657,13 +617,13 @@ class _ResearchSplitWorkspaceState
                   const SizedBox(width: 8),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.coral,
+                      backgroundColor: context.athenaColors.accent,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       visualDensity: VisualDensity.compact,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.add, size: 14),
-                    label: const Text('Note', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    label: Text('Note', style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w700, color: context.athenaType.color)),
                     onPressed: () async {
                       final res = await showDialog<Map<String, dynamic>>(
                         context: context,
@@ -698,10 +658,7 @@ class _ResearchSplitWorkspaceState
                         child: Text(
                           'No highlights or margin notes yet.\nHighlight any text in the reader to pin insights here.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                          ),
+                          style: context.athenaType.caption.copyWith(color: context.athenaColors.textSecondary),
                         ),
                       ),
                     )
@@ -711,7 +668,7 @@ class _ResearchSplitWorkspaceState
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
                         final a = filtered[index];
-                        return _buildAnnotationCard(context, a, isDark);
+                        return _buildAnnotationCard(context, a);
                       },
                     ),
             ),
@@ -721,14 +678,14 @@ class _ResearchSplitWorkspaceState
     );
   }
 
-  Widget _buildAnnotationCard(BuildContext context, Annotation a, bool isDark) {
+  Widget _buildAnnotationCard(BuildContext context, Annotation a) {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2330) : const Color(0xFFF9FAFB),
+        color: context.athenaColors.surfaceSunken,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isDark ? const Color(0xFF2E3444) : const Color(0xFFE5E7EB),
+          color: context.athenaColors.borderSubtle,
         ),
       ),
       child: Column(
@@ -744,11 +701,7 @@ class _ResearchSplitWorkspaceState
               const SizedBox(width: 6),
               Text(
                 'Page ${a.pageNumber}',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                ),
+                style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w700, color: context.athenaColors.textSecondary),
               ),
               const Spacer(),
               IconButton(
@@ -767,12 +720,7 @@ class _ResearchSplitWorkspaceState
             '"${a.selectedText}"',
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontStyle: FontStyle.italic,
-              height: 1.3,
-              color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF374151),
-            ),
+            style: context.athenaType.caption.copyWith(fontStyle: FontStyle.italic, height: 1.3, color: context.athenaColors.textSecondary),
           ),
           if (a.note.isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -784,11 +732,7 @@ class _ResearchSplitWorkspaceState
               ),
               child: Text(
                 a.note,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : const Color(0xFF141416),
-                ),
+                style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w600, color: context.athenaColors.textPrimary),
               ),
             ),
           ],
@@ -796,20 +740,16 @@ class _ResearchSplitWorkspaceState
           InkWell(
             onTap: () => _askAiAboutAnnotation(a),
             borderRadius: BorderRadius.circular(6),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 2),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.auto_awesome, size: 13, color: AppTheme.coral),
-                  SizedBox(width: 4),
+                  Icon(Icons.auto_awesome, size: 13, color: context.athenaColors.accent),
+                  const SizedBox(width: 4),
                   Text(
                     'Ask AI about this',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.coral,
-                    ),
+                    style: context.athenaType.caption.copyWith(fontWeight: FontWeight.w700, color: context.athenaColors.accent),
                   ),
                 ],
               ),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../theme/app_theme.dart';
+import 'ui/athena_icon_button.dart';
+
 bool _safeCanPop(BuildContext context) {
   try {
     return Navigator.of(context).canPop();
@@ -34,8 +37,8 @@ class AthenaCircularIconButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.tooltip,
-    this.size = 36,
-    this.iconSize = 18,
+    this.size = 40,
+    this.iconSize = 20,
     this.iconColor,
     this.borderColor,
     this.backgroundColor,
@@ -52,34 +55,15 @@ class AthenaCircularIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final border = borderColor ?? (isDark ? const Color(0xFF282C38) : const Color(0xFFE5E7EB));
-    final bg = backgroundColor ?? (isDark ? const Color(0xFF181A20) : Colors.white);
-    final fg = iconColor ?? (isDark ? Colors.white : const Color(0xFF111827));
-
-    Widget button = InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(size / 2),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: border, width: 1.0),
-          color: bg,
-        ),
-        alignment: Alignment.center,
-        child: Icon(icon, size: iconSize, color: fg),
-      ),
-    );
-
-    if (tooltip != null) {
-      button = Tooltip(message: tooltip!, child: button);
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Center(child: button),
+    return AthenaIconButton(
+      icon: icon,
+      onPressed: onPressed,
+      tooltip: tooltip,
+      size: size,
+      iconSize: iconSize,
+      iconColor: iconColor,
+      borderColor: borderColor,
+      backgroundColor: backgroundColor,
     );
   }
 }
@@ -116,8 +100,6 @@ class AthenaTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final shouldShowLeading = showLeading ?? (onLeadingTap != null || _safeCanPop(context));
 
     Widget? leadingWidget = leading;
@@ -139,12 +121,7 @@ class AthenaTopBar extends StatelessWidget implements PreferredSizeWidget {
     if (centerWidget == null && title != null) {
       centerWidget = Text(
         title!,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.2,
-          color: isDark ? Colors.white : const Color(0xFF111827),
-        ),
+        style: context.athenaType.titleSm,
       );
     }
 

@@ -5,7 +5,6 @@ import '../../auth/presentation/auth_notifier.dart';
 import '../domain/notification_models.dart';
 import '../domain/notifications_repository.dart';
 
-
 class NotificationsState {
   const NotificationsState({
     this.notifications = const [],
@@ -38,7 +37,8 @@ final notificationsNotifierProvider =
 });
 
 class NotificationsNotifier extends StateNotifier<NotificationsState> {
-  NotificationsNotifier(this._repo, this._isAuthenticated) : super(const NotificationsState()) {
+  NotificationsNotifier(this._repo, this._isAuthenticated)
+      : super(const NotificationsState()) {
     if (_isAuthenticated) {
       loadNotifications();
       fetchUnreadCount();
@@ -54,13 +54,14 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
     try {
       final list = await _repo.list();
       final count = await _repo.getUnreadCount();
+      if (!mounted) return;
       state = state.copyWith(
         notifications: list,
         unreadCount: count,
         isLoading: false,
       );
     } catch (_) {
-      state = state.copyWith(isLoading: false);
+      if (mounted) state = state.copyWith(isLoading: false);
     }
   }
 
@@ -68,7 +69,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
     if (!_isAuthenticated) return;
     try {
       final count = await _repo.getUnreadCount();
-      state = state.copyWith(unreadCount: count);
+      if (mounted) state = state.copyWith(unreadCount: count);
     } catch (_) {}
   }
 
@@ -90,7 +91,9 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
 
   Future<void> markAllAsRead() async {
     state = state.copyWith(
-      notifications: state.notifications.map((n) => n.copyWith(readAt: DateTime.now())).toList(),
+      notifications: state.notifications
+          .map((n) => n.copyWith(readAt: DateTime.now()))
+          .toList(),
       unreadCount: 0,
     );
     try {

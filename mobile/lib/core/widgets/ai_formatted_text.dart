@@ -12,7 +12,8 @@ String normalizeAiText(String text) {
   s = s.replaceAllMapped(RegExp(r'\*([^*]+)\*'), (m) => m[1] ?? '');
   s = s.replaceAllMapped(RegExp(r'__([^_]+)__'), (m) => m[1] ?? '');
   s = s.replaceAllMapped(RegExp(r'`([^`]+)`'), (m) => m[1] ?? '');
-  s = s.replaceAllMapped(RegExp(r'(^|\n)\s*[-*•]\s+'), (m) => '${m[1] ?? ''}• ');
+  s = s.replaceAllMapped(
+      RegExp(r'(^|\n)\s*[-*•]\s+'), (m) => '${m[1] ?? ''}• ');
   return s.trim();
 }
 
@@ -35,19 +36,14 @@ class AiFormattedText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final defaultStyle = baseStyle ??
-        theme.textTheme.bodyMedium?.copyWith(
-          fontSize: 14,
-          height: 1.5,
-          color: isDark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
-        ) ??
-        const TextStyle(fontSize: 14, height: 1.5);
+    final colors = context.athenaColors;
+    final t = context.athenaType;
+    final defaultStyle =
+        baseStyle ?? t.body.copyWith(color: colors.textPrimary);
 
     if (text.trim().isEmpty) {
       return streaming
-          ? Text('▍', style: defaultStyle.copyWith(color: AppTheme.coral))
+          ? Text('▍', style: defaultStyle.copyWith(color: colors.accent))
           : const SizedBox.shrink();
     }
 
@@ -58,7 +54,8 @@ class AiFormattedText extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < blocks.length; i++) ...[
-          _buildBlock(context, blocks[i], defaultStyle, isDark, i == blocks.length - 1 && streaming),
+          _buildBlock(context, blocks[i], defaultStyle, colors, t,
+              i == blocks.length - 1 && streaming),
           if (i < blocks.length - 1) const SizedBox(height: 10),
         ],
       ],
@@ -69,33 +66,26 @@ class AiFormattedText extends StatelessWidget {
     BuildContext context,
     _AiBlock block,
     TextStyle baseStyle,
-    bool isDark,
+    AthenaColors colors,
+    AthenaType t,
     bool isLastStreaming,
   ) {
     switch (block.type) {
       case _BlockType.header1:
         return _renderText(
           block.text,
-          baseStyle.copyWith(
-            fontSize: (baseStyle.fontSize ?? 14) + 4,
-            fontWeight: FontWeight.w900,
-            color: isDark ? Colors.white : const Color(0xFF111827),
-            height: 1.3,
-          ),
-          isDark,
+          t.title.copyWith(color: colors.textPrimary),
+          colors,
+          t,
           isLastStreaming,
         );
 
       case _BlockType.header2:
         return _renderText(
           block.text,
-          baseStyle.copyWith(
-            fontSize: (baseStyle.fontSize ?? 14) + 2.5,
-            fontWeight: FontWeight.w800,
-            color: isDark ? Colors.white : const Color(0xFF111827),
-            height: 1.35,
-          ),
-          isDark,
+          t.titleSm.copyWith(color: colors.textPrimary),
+          colors,
+          t,
           isLastStreaming,
         );
 
@@ -103,12 +93,9 @@ class AiFormattedText extends StatelessWidget {
         return _renderText(
           block.text,
           baseStyle.copyWith(
-            fontSize: (baseStyle.fontSize ?? 14) + 1.2,
-            fontWeight: FontWeight.w800,
-            color: isDark ? const Color(0xFFF3F4F6) : const Color(0xFF1F2937),
-            height: 1.4,
-          ),
-          isDark,
+              fontWeight: FontWeight.w700, color: colors.textPrimary),
+          colors,
+          t,
           isLastStreaming,
         );
 
@@ -124,13 +111,14 @@ class AiFormattedText extends StatelessWidget {
                   width: 5,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: isDark ? AppTheme.coral : const Color(0xFF141416),
+                    color: colors.accent,
                     shape: BoxShape.circle,
                   ),
                 ),
               ),
               Expanded(
-                child: _renderText(block.text, baseStyle, isDark, isLastStreaming),
+                child: _renderText(
+                    block.text, baseStyle, colors, t, isLastStreaming),
               ),
             ],
           ),
@@ -148,12 +136,13 @@ class AiFormattedText extends StatelessWidget {
                   '${block.number}.',
                   style: baseStyle.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: isDark ? AppTheme.coral : const Color(0xFF141416),
+                    color: colors.accent,
                   ),
                 ),
               ),
               Expanded(
-                child: _renderText(block.text, baseStyle, isDark, isLastStreaming),
+                child: _renderText(
+                    block.text, baseStyle, colors, t, isLastStreaming),
               ),
             ],
           ),
@@ -165,14 +154,14 @@ class AiFormattedText extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1D26) : const Color(0xFFF3F4F6),
+            color: colors.surfaceSunken,
             borderRadius: const BorderRadius.only(
               topRight: Radius.circular(8),
               bottomRight: Radius.circular(8),
             ),
             border: Border(
               left: BorderSide(
-                color: isDark ? AppTheme.coral : const Color(0xFF141416),
+                color: colors.accent,
                 width: 3,
               ),
             ),
@@ -180,7 +169,8 @@ class AiFormattedText extends StatelessWidget {
           child: _renderText(
             block.text,
             baseStyle.copyWith(fontStyle: FontStyle.italic, height: 1.45),
-            isDark,
+            colors,
+            t,
             isLastStreaming,
           ),
         );
@@ -191,10 +181,10 @@ class AiFormattedText extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 6),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF141720) : const Color(0xFFF8F9FA),
+            color: colors.surfaceSunken,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isDark ? const Color(0xFF2D3342) : const Color(0xFFE5E7EB),
+              color: colors.borderSubtle,
               width: 1,
             ),
           ),
@@ -203,15 +193,12 @@ class AiFormattedText extends StatelessWidget {
             child: Math.tex(
               block.text,
               mathStyle: MathStyle.display,
-              textStyle: baseStyle.copyWith(
-                fontSize: (baseStyle.fontSize ?? 14) + 1.5,
-                color: isDark ? Colors.white : const Color(0xFF111827),
-              ),
+              textStyle: baseStyle.copyWith(color: colors.textPrimary),
               onErrorFallback: (err) => SelectableText(
                 block.text,
                 style: baseStyle.copyWith(
                   fontFamily: 'monospace',
-                  color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF374151),
+                  color: colors.textSecondary,
                 ),
               ),
             ),
@@ -223,10 +210,10 @@ class AiFormattedText extends StatelessWidget {
           width: double.infinity,
           margin: const EdgeInsets.symmetric(vertical: 6),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F1117) : const Color(0xFFF3F4F6),
+            color: colors.surfaceSunken,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isDark ? const Color(0xFF262B38) : const Color(0xFFE5E7EB),
+              color: colors.borderSubtle,
               width: 1,
             ),
           ),
@@ -235,19 +222,16 @@ class AiFormattedText extends StatelessWidget {
             children: [
               if (block.language != null && block.language!.isNotEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF181C26) : const Color(0xFFE5E7EB),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(9)),
+                    color: colors.borderSubtle,
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(9)),
                   ),
                   child: Text(
                     block.language!.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: AppTheme.coral,
-                    ),
+                    style: t.caption.copyWith(color: colors.accent),
                   ),
                 ),
               Padding(
@@ -256,11 +240,9 @@ class AiFormattedText extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   child: SelectableText(
                     block.text,
-                    style: TextStyle(
+                    style: t.bodySm.copyWith(
                       fontFamily: 'monospace',
-                      fontSize: (baseStyle.fontSize ?? 14) * 0.9,
-                      height: 1.45,
-                      color: isDark ? const Color(0xFFE5E7EB) : const Color(0xFF1F2937),
+                      color: colors.textPrimary,
                     ),
                   ),
                 ),
@@ -270,18 +252,19 @@ class AiFormattedText extends StatelessWidget {
         );
 
       case _BlockType.paragraph:
-        return _renderText(block.text, baseStyle, isDark, isLastStreaming);
+        return _renderText(block.text, baseStyle, colors, t, isLastStreaming);
     }
   }
 
-  Widget _renderText(String rawText, TextStyle baseStyle, bool isDark, bool isLastStreaming) {
-    final spans = _parseInlineSpans(rawText, baseStyle, isDark);
+  Widget _renderText(String rawText, TextStyle baseStyle, AthenaColors colors,
+      AthenaType t, bool isLastStreaming) {
+    final spans = _parseInlineSpans(rawText, baseStyle, colors, t);
     if (isLastStreaming) {
       spans.add(
         TextSpan(
           text: '▍',
           style: baseStyle.copyWith(
-            color: AppTheme.coral,
+            color: colors.accent,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -328,7 +311,9 @@ class AiFormattedText extends StatelessWidget {
       // Handle code block fences
       if (trimmed.startsWith('```')) {
         if (inCodeBlock) {
-          blocks.add(_AiBlock(_BlockType.codeBlock, codeBlockBuffer.toString().trimRight(), language: codeBlockLang));
+          blocks.add(_AiBlock(
+              _BlockType.codeBlock, codeBlockBuffer.toString().trimRight(),
+              language: codeBlockLang));
           codeBlockBuffer.clear();
           codeBlockLang = null;
           inCodeBlock = false;
@@ -348,7 +333,9 @@ class AiFormattedText extends StatelessWidget {
       }
 
       // Handle single-line display math: $$...$$
-      if (trimmed.startsWith(r'$$') && trimmed.endsWith(r'$$') && trimmed.length > 2) {
+      if (trimmed.startsWith(r'$$') &&
+          trimmed.endsWith(r'$$') &&
+          trimmed.length > 2) {
         flushBuffer();
         final math = trimmed.substring(2, trimmed.length - 2).trim();
         if (math.isNotEmpty) {
@@ -358,15 +345,19 @@ class AiFormattedText extends StatelessWidget {
       }
 
       // Handle multi-line display math opening: $$ or \[
-      if (trimmed == r'\[' || trimmed == r'$$' || (trimmed.startsWith(r'$$') && !trimmed.endsWith(r'$$'))) {
+      if (trimmed == r'\[' ||
+          trimmed == r'$$' ||
+          (trimmed.startsWith(r'$$') && !trimmed.endsWith(r'$$'))) {
         if (inDisplayMath) {
-          blocks.add(_AiBlock(_BlockType.displayMath, mathBlockBuffer.toString().trim()));
+          blocks.add(_AiBlock(
+              _BlockType.displayMath, mathBlockBuffer.toString().trim()));
           mathBlockBuffer.clear();
           inDisplayMath = false;
         } else {
           flushBuffer();
           inDisplayMath = true;
-          final content = trimmed.startsWith(r'$$') ? trimmed.substring(2).trim() : '';
+          final content =
+              trimmed.startsWith(r'$$') ? trimmed.substring(2).trim() : '';
           mathBlockBuffer.clear();
           if (content.isNotEmpty) mathBlockBuffer.write(content);
         }
@@ -382,7 +373,8 @@ class AiFormattedText extends StatelessWidget {
             if (mathBlockBuffer.isNotEmpty) mathBlockBuffer.write(' ');
             mathBlockBuffer.write(content);
           }
-          blocks.add(_AiBlock(_BlockType.displayMath, mathBlockBuffer.toString().trim()));
+          blocks.add(_AiBlock(
+              _BlockType.displayMath, mathBlockBuffer.toString().trim()));
           mathBlockBuffer.clear();
           inDisplayMath = false;
         } else {
@@ -408,13 +400,15 @@ class AiFormattedText extends StatelessWidget {
         blocks.add(_AiBlock(_BlockType.header3, trimmed.substring(4).trim()));
       } else if (RegExp(r'^[-*•]\s+').hasMatch(trimmed)) {
         flushBuffer();
-        blocks.add(_AiBlock(_BlockType.bullet, trimmed.replaceFirst(RegExp(r'^[-*•]\s+'), '')));
+        blocks.add(_AiBlock(
+            _BlockType.bullet, trimmed.replaceFirst(RegExp(r'^[-*•]\s+'), '')));
       } else if (RegExp(r'^\d+\.\s+').hasMatch(trimmed)) {
         flushBuffer();
         final match = RegExp(r'^(\d+)\.\s+(.*)$').firstMatch(trimmed);
         if (match != null) {
           final num = int.tryParse(match.group(1)!) ?? 1;
-          blocks.add(_AiBlock(_BlockType.numbered, match.group(2)!, number: num));
+          blocks
+              .add(_AiBlock(_BlockType.numbered, match.group(2)!, number: num));
         } else {
           blocks.add(_AiBlock(_BlockType.paragraph, trimmed));
         }
@@ -428,9 +422,12 @@ class AiFormattedText extends StatelessWidget {
     }
 
     if (inCodeBlock) {
-      blocks.add(_AiBlock(_BlockType.codeBlock, codeBlockBuffer.toString().trimRight(), language: codeBlockLang));
+      blocks.add(_AiBlock(
+          _BlockType.codeBlock, codeBlockBuffer.toString().trimRight(),
+          language: codeBlockLang));
     } else if (inDisplayMath) {
-      blocks.add(_AiBlock(_BlockType.displayMath, mathBlockBuffer.toString().trim()));
+      blocks.add(
+          _AiBlock(_BlockType.displayMath, mathBlockBuffer.toString().trim()));
     } else {
       flushBuffer();
     }
@@ -438,7 +435,8 @@ class AiFormattedText extends StatelessWidget {
     return blocks;
   }
 
-  List<InlineSpan> _parseInlineSpans(String text, TextStyle baseStyle, bool isDark) {
+  List<InlineSpan> _parseInlineSpans(
+      String text, TextStyle baseStyle, AthenaColors colors, AthenaType t) {
     final spans = <InlineSpan>[];
     // Regex pattern for bold, italics, inline code, chunk citations, and inline LaTeX math
     final regex = RegExp(
@@ -468,7 +466,7 @@ class AiFormattedText extends StatelessWidget {
           text: match.group(3),
           style: baseStyle.copyWith(
             fontWeight: FontWeight.w800,
-            color: isDark ? Colors.white : const Color(0xFF111827),
+            color: colors.textPrimary,
           ),
         ));
       } else if (full.startsWith('*') && full.endsWith('*')) {
@@ -483,21 +481,21 @@ class AiFormattedText extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
             margin: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF262B38) : const Color(0xFFE5E7EB),
+              color: colors.borderSubtle,
               borderRadius: BorderRadius.circular(5),
             ),
             child: Text(
               match.group(5)!,
-              style: TextStyle(
+              style: t.bodySm.copyWith(
                 fontFamily: 'monospace',
-                fontSize: (baseStyle.fontSize ?? 14) * 0.88,
-                fontWeight: FontWeight.w700,
-                color: isDark ? AppTheme.coral : const Color(0xFF141416),
+                fontWeight: FontWeight.w600,
+                color: colors.accent,
               ),
             ),
           ),
         ));
-      } else if (full.startsWith('[chunk') || RegExp(r'^\[\d+\]$').hasMatch(full)) {
+      } else if (full.startsWith('[chunk') ||
+          RegExp(r'^\[\d+\]$').hasMatch(full)) {
         final chunkNum = match.group(6) ?? match.group(7) ?? '1';
         spans.add(WidgetSpan(
           alignment: PlaceholderAlignment.middle,
@@ -505,20 +503,16 @@ class AiFormattedText extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             margin: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: AppTheme.coral.withValues(alpha: isDark ? 0.22 : 0.35),
+              color: colors.accent.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                color: AppTheme.coral.withValues(alpha: 0.6),
+                color: colors.accent.withValues(alpha: 0.6),
                 width: 0.8,
               ),
             ),
             child: Text(
               '[$chunkNum]',
-              style: const TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.coral,
-              ),
+              style: t.caption.copyWith(color: colors.accent),
             ),
           ),
         ));
@@ -539,7 +533,7 @@ class AiFormattedText extends StatelessWidget {
                 mathContent,
                 mathStyle: MathStyle.text,
                 textStyle: baseStyle.copyWith(
-                  color: isDark ? const Color(0xFFF3F4F6) : const Color(0xFF111827),
+                  color: colors.textPrimary,
                 ),
                 onErrorFallback: (err) => Text(
                   '\$$mathContent\$',
