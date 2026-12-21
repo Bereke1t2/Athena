@@ -421,3 +421,101 @@ func TestAsk_CollectionChatWithMultiPaperSynthesis(t *testing.T) {
 		t.Fatalf("expected [chunk 1] in answer: %s", msg.Content)
 	}
 }
+
+func scored(title string, scores ...float64) []domainai.RetrievedChunk {
+	out := make([]domainai.RetrievedChunk, len(scores))
+	for i, sc := range scores {
+		out[i] = domainai.RetrievedChunk{Chunk: domainai.Chunk{ID: uuid.New(), Heading: title}, Score: sc}
+	}
+	return out
+}
+
+func TestMergeCollectionChunks_EveryPaperRepresented(t *testing.T) {
+	a := scored("A", 0.9, 0.89, 0.88, 0.87, 0.86, 0.85, 0.84, 0.83)
+	b := scored("B", 0.3, 0.2)
+	c := scored("C", 0.5)
+	got := mergeCollectionChunks([][]domainai.RetrievedChunk{a, b, c}, 8)
+	if len(got) != 8 {
+		t.Fatalf("want 8 chunks, got %d", len(got))
+	}
+	seen := map[string]bool{}
+	for _, g := range got {
+		seen[g.Heading] = true
+	}
+	if !seen["A"] || !seen["B"] || !seen["C"] {
+		t.Fatalf("missing paper in %v", seen)
+	}
+	if got[0].Heading != "A" || got[1].Heading != "C" || got[2].Heading != "B" {
+		t.Fatalf("round one should be ordered by best score: %s %s %s", got[0].Heading, got[1].Heading, got[2].Heading)
+	}
+}
+
+func TestMergeCollectionChunks_MorePapersThanTopK(t *testing.T) {
+	lists := [][]domainai.RetrievedChunk{
+		scored("P1", 0.1), scored("P2", 0.9), scored("P3", 0.5), scored("P4", 0.7),
+	}
+	got := mergeCollectionChunks(lists, 2)
+	if len(got) != 2 || got[0].Heading != "P2" || got[1].Heading != "P4" {
+		t.Fatalf("unexpected winners: %+v", got)
+	}
+}
+
+func TestMergeCollectionChunks_Empty(t *testing.T) {
+	if got := mergeCollectionChunks(nil, 5); len(got) != 0 {
+		t.Fatalf("want empty, got %d", len(got))
+	}
+	if got := mergeCollectionChunks([][]domainai.RetrievedChunk{nil, {}}, 5); len(got) != 0 {
+		t.Fatalf("want empty, got %d", len(got))
+	}
+	if got := mergeCollectionChunks([][]domainai.RetrievedChunk{scored("A", 1)}, 0); len(got) != 0 {
+		t.Fatalf("topK 0 should yield nothing")
+	}
+}
+
+type perPaperRetriever struct {
+	byPaper map[uuid.UUID][]domainai.RetrievedChunk
+}
+
+func (f *perPaperRetriever) Retrieve(_ context.Context, q domainai.ChunkQuery) ([]domainai.RetrievedChunk, error) {
+	return f.byPaper[q.PaperID], nil
+}
+
+func TestAsk_CollectionContextIncludesEveryPaper(t *testing.T) {
+	colID := uuid.New()
+	titles := []string{"Alpha Paper", "Beta Paper", "Gamma Paper"}
+	var cps []domaincollection.CollectionPaper
+	byPaper := map[uuid.UUID][]domainai.RetrievedChunk{}
+	for i, title := range titles {
+		id := uuid.New()
+		cps = append(cps, domaincollection.CollectionPaper{
+			CollectionID: colID, PaperID: id,
+			Paper: research.PaperSummary{ID: id, Title: title, Year: 2020 + i},
+		})
+		if i == 0 {
+			byPaper[id] = scored("Intro", 0.99, 0.98, 0.97, 0.96, 0.95, 0.94, 0.93, 0.92)
+		} else {
+			byPaper[id] = scored("Intro", 0.2, 0.1)
+		}
+	}
+	fakeCol := &fakeCollections{
+		collections: map[uuid.UUID]domaincollection.Collection{colID: {ID: colID, Name: "Group"}},
+		papers:      map[uuid.UUID][]domaincollection.CollectionPaper{colID: cps},
+	}
+	llm := &fakeChatLLM{responses: []string{"Answer [chunk 1]."}}
+	svc := NewService(llm, &fakeSessions{}, &perPaperRetriever{byPaper: byPaper}, &fakeChatPapers{},
+		slog.New(slog.DiscardHandler)).WithCollections(fakeCol)
+	sess, err := svc.CreateSession(context.Background(), domainai.NewSessionInput{
+		SessionType: "collection", CollectionID: colID, Title: "t",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Ask(context.Background(), sess.ID, "compare them", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range titles {
+		if !strings.Contains(llm.lastPrompt, "["+title+"]") {
+			t.Fatalf("prompt missing chunks from %q", title)
+		}
+	}
+}
