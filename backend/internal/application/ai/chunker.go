@@ -56,6 +56,9 @@ func ChunkText(cleaned string) []ChunkDraft {
 	if len(blocks) == 0 {
 		return nil
 	}
+	if kept := dropNoiseBlocks(blocks); len(kept) > 0 {
+		blocks = kept
+	}
 
 	var drafts []ChunkDraft
 	var cur strings.Builder
@@ -177,7 +180,68 @@ func isHeadingLine(ln string) bool {
 	if strings.HasSuffix(t, ".") || strings.HasSuffix(t, ",") {
 		return false
 	}
-	return headingRe.MatchString(t)
+	if headingRe.MatchString(t) {
+		return true
+	}
+	return noiseKind(t) != kindBody
+}
+
+type sectionKind int
+
+const (
+	kindBody sectionKind = iota
+	kindReferences
+	kindAck
+	kindAppendix
+)
+
+var headingNumberRe = regexp.MustCompile(`^(?:\d+(?:\.\d+)*\.?|[ivxlcdm]+[.)]?)\s+`)
+
+var noiseHeadings = map[string]sectionKind{
+	"references":       kindReferences,
+	"bibliography":     kindReferences,
+	"works cited":      kindReferences,
+	"literature cited": kindReferences,
+	"acknowledgements": kindAck,
+	"acknowledgments":  kindAck,
+	"acknowledgement":  kindAck,
+	"acknowledgment":   kindAck,
+}
+
+func noiseKind(heading string) sectionKind {
+	h := strings.ToLower(strings.TrimSpace(heading))
+	h = strings.TrimSpace(headingNumberRe.ReplaceAllString(h, ""))
+	h = strings.TrimSpace(strings.TrimRight(h, ":"))
+	if k, ok := noiseHeadings[h]; ok {
+		return k
+	}
+	if len(h) <= 60 && (strings.HasPrefix(h, "appendix") || strings.HasPrefix(h, "appendices") ||
+		strings.HasPrefix(h, "supplementary") || strings.HasPrefix(h, "supplemental")) {
+		return kindAppendix
+	}
+	return kindBody
+}
+
+// dropNoiseBlocks removes reference lists, acknowledgements and anything
+// trailing a reference list until an appendix or supplementary heading.
+func dropNoiseBlocks(blocks []block) []block {
+	kept := make([]block, 0, len(blocks))
+	afterRefs := false
+	for _, bl := range blocks {
+		switch noiseKind(bl.heading) {
+		case kindAppendix:
+			afterRefs = false
+			kept = append(kept, bl)
+		case kindReferences:
+			afterRefs = true
+		case kindAck:
+		default:
+			if !afterRefs {
+				kept = append(kept, bl)
+			}
+		}
+	}
+	return kept
 }
 
 func approxTokens(s string) int {
