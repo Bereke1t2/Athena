@@ -83,6 +83,12 @@ type EmbeddingProvider interface {
 	Model() string
 }
 
+// QueryEmbedder is optionally implemented by embedders that distinguish
+// search questions from stored documents.
+type QueryEmbedder interface {
+	EmbedQuery(ctx context.Context, text string) ([]float32, error)
+}
+
 // ---- summaries -------------------------------------------------------------
 
 // SummarySections holds the structured summary payload (ai_summaries.sections).
@@ -127,11 +133,11 @@ type SummarySource struct {
 
 // ErrInvalidQuery, ErrNotFound shared with other domains' semantics but namespaced.
 var (
-	ErrInvalidQuery    = errors.New("invalid query")
-	ErrNotFound        = errors.New("not found")
-	ErrNotGrounded     = errors.New("answer failed citation validation")
-	ErrRateLimited     = errors.New("rate limited")
-	ErrLLMUnavailable  = errors.New("ai provider unavailable")
+	ErrInvalidQuery   = errors.New("invalid query")
+	ErrNotFound       = errors.New("not found")
+	ErrNotGrounded    = errors.New("answer failed citation validation")
+	ErrRateLimited    = errors.New("rate limited")
+	ErrLLMUnavailable = errors.New("ai provider unavailable")
 )
 
 // ---- chunks & retrieval ----------------------------------------------------
