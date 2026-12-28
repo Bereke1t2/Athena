@@ -209,6 +209,25 @@ func (s *RetrievalService) expandNeighbors(ctx context.Context, sel []domainai.R
 	return out
 }
 
+func joinOverlapping(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + "\n" + strings.TrimSpace(b[overlapLen(a, b):])
+}
+
+// overlapLen is the length of the longest suffix of a that is a prefix of b,
+// limited to what chunk overlap can produce.
+func overlapLen(a, b string) int {
+	n := min(len(a), len(b), 2*chunkOverlapTokens*int(tokensPerChar))
+	for ; n > 0; n-- {
+		if strings.HasSuffix(a, b[:n]) {
+			return n
+		}
+	}
+	return 0
+}
+
 // headText and tailText cut at whitespace so words and runes stay whole.
 func headText(s string, limit int) string {
 	if len(s) <= limit {
