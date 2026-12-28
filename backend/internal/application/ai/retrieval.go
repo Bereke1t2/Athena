@@ -209,6 +209,30 @@ func (s *RetrievalService) expandNeighbors(ctx context.Context, sel []domainai.R
 	return out
 }
 
+// headText and tailText cut at whitespace so words and runes stay whole.
+func headText(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := strings.LastIndexAny(s[:limit+1], " \n\t")
+	if cut <= 0 {
+		return ""
+	}
+	return strings.TrimSpace(s[:cut])
+}
+
+func tailText(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	start := len(s) - limit - 1
+	cut := strings.IndexAny(s[start:], " \n\t")
+	if cut < 0 {
+		return ""
+	}
+	return strings.TrimSpace(s[start+cut:])
+}
+
 // sortByScore is a tiny insertion sort — candidate sets are small (<40).
 func sortByScore(list []domainai.RetrievedChunk) {
 	for i := 1; i < len(list); i++ {
