@@ -86,6 +86,37 @@ func TestNeighborExpansionCap(t *testing.T) {
 	}
 }
 
+func TestNeighborExpansionNeverTrimsTheMatch(t *testing.T) {
+	p := uuid.New()
+	match := strings.TrimSpace(strings.Repeat("match ", 530))
+	c := mk(p, 1, 1, match)
+	ns := &neighborSearcher{plainSearcher: plainSearcher{list: []domainai.RetrievedChunk{c}},
+		bySeq: map[int]string{0: strings.Repeat("prev ", 640), 2: strings.Repeat("next ", 640)}}
+	got, err := NewRetrievalService(nil, ns).Retrieve(context.Background(), domainai.ChunkQuery{PaperID: p, Question: "q", TopK: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := got[0].ContextText()
+	if !strings.Contains(text, match) || got[0].Before == "" || got[0].After == "" {
+		t.Fatalf("match or neighbors lost: before=%d after=%d", len(got[0].Before), len(got[0].After))
+	}
+	if approxTokens(text) > maxExpandedTokens+1 {
+		t.Fatalf("over cap: %d", approxTokens(text))
+	}
+}
+
+func TestNeighborContextDropsChunkOverlap(t *testing.T) {
+	before, after := neighborContext("shared one. body. shared two.", func(d int) string {
+		if d < 0 {
+			return "earlier. shared one."
+		}
+		return "shared two. later."
+	}, 1)
+	if before != "earlier." || after != "later." {
+		t.Fatalf("before=%q after=%q", before, after)
+	}
+}
+
 func TestNeighborExpansionFetchErrorReturnsUnexpanded(t *testing.T) {
 	p := uuid.New()
 	c := mk(p, 1, 1, "core")
