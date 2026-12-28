@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	domainai "athena/backend/internal/domain/ai"
+	"athena/backend/internal/infrastructure/database"
 	"athena/backend/migrations"
 )
 
@@ -55,4 +58,32 @@ func insertPaper(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 		VALUES ($1, 'Test paper', 'test paper', $2)`, id, id.String())
 	require.NoError(t, err)
 	return id
+}
+
+func chunk(seq int, content string) domainai.Chunk {
+	return domainai.Chunk{Seq: seq, Content: content,
+		TokenCount: len(content) / 4, ContentHash: fmt.Sprintf("h%d", seq)}
+}
+
+func TestAIStore_SearchKeywordMatchesNaturalQuestions(t *testing.T) {
+	pool := testPool(t)
+	store := database.NewAIStore(pool)
+	ctx := context.Background()
+	paper := insertPaper(t, pool)
+	require.NoError(t, store.ReplaceChunks(ctx, paper, []domainai.Chunk{
+		chunk(0, "The study introduces the model and the study design."),
+		chunk(1, "A key limitation is the small sample size of the study."),
+		chunk(2, "Funding was provided by the national agency."),
+	}, nil, ""))
+
+	got, err := store.SearchKeyword(ctx, paper, "What are the main limitations that the authors of this study mention?", 5)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, 1, got[0].Seq, "the rare term must outrank the common one")
+
+	for _, q := range []string{"", "the of and", `"quo'ted" & | ! (x`} {
+		got, err := store.SearchKeyword(ctx, paper, q, 5)
+		require.NoError(t, err, q)
+		assert.Empty(t, got, q)
+	}
 }

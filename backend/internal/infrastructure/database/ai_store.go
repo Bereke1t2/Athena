@@ -185,42 +185,44 @@ func (s *AIStore) SearchByVector(ctx context.Context, paperID uuid.UUID,
 	return scanRetrieved(rows)
 }
 
-// SearchKeyword is the lexical leg of hybrid retrieval (per-paper scope, so
-// ranking tsvector on the fly is fine).
+// SearchKeyword is the lexical leg of hybrid retrieval: BM25 over one paper's
+// chunks. Any matching term counts, because requiring all of them finds
+// nothing for natural-language questions. Scoring per paper on the fly is fine
+// at this size.
 func (s *AIStore) SearchKeyword(ctx context.Context, paperID uuid.UUID, query string, k int) ([]ai.RetrievedChunk, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, paper_id, seq, COALESCE(section_path,''), COALESCE(heading,''),
-		       content, token_count, content_hash,
-		       ts_rank_cd(to_tsvector('english', content),
-		                  websearch_to_tsquery('english', $2)) AS score
-		FROM paper_chunks
-		WHERE paper_id = $1
-		  AND to_tsvector('english', content) @@ websearch_to_tsquery('english', $2)
-		ORDER BY score DESC
+		WITH terms AS (
+			SELECT lexeme FROM unnest(to_tsvector('english', $2))
+		), docs AS (
+			SELECT id, to_tsvector('english', content) AS tsv,
+			       GREATEST(token_count, 1)::float8 AS len
+			FROM paper_chunks WHERE paper_id = $1
+		), stats AS (
+			SELECT count(*)::float8 AS n, avg(len) AS avg_len FROM docs
+		), tf AS (
+			SELECT d.id, d.len, l.lexeme, cardinality(l.positions)::float8 AS f
+			FROM docs d
+			CROSS JOIN LATERAL unnest(d.tsv) AS l
+			JOIN terms t ON t.lexeme = l.lexeme
+		), df AS (
+			SELECT lexeme, count(*)::float8 AS n FROM tf GROUP BY lexeme
+		), scored AS (
+			SELECT tf.id, sum(
+				ln(1 + (stats.n - df.n + 0.5) / (df.n + 0.5))
+				* tf.f * 2.2 / (tf.f + 1.2 * (0.25 + 0.75 * tf.len / stats.avg_len))
+			) AS score
+			FROM tf JOIN df ON df.lexeme = tf.lexeme CROSS JOIN stats
+			GROUP BY tf.id
+		)
+		SELECT c.id, c.paper_id, c.seq, COALESCE(c.section_path,''), COALESCE(c.heading,''),
+		       c.content, c.token_count, c.content_hash, scored.score
+		FROM scored JOIN paper_chunks c ON c.id = scored.id
+		ORDER BY scored.score DESC, c.seq
 		LIMIT $3`, paperID, query, k)
 	if err != nil {
 		return nil, fmt.Errorf("keyword search: %w", err)
 	}
-	res, err := scanRetrieved(rows)
-	if err != nil || len(res) > 0 {
-		return res, err
-	}
-
-	// Fallback to plainto_tsquery for natural language questions
-	fallbackRows, ferr := s.pool.Query(ctx, `
-		SELECT id, paper_id, seq, COALESCE(section_path,''), COALESCE(heading,''),
-		       content, token_count, content_hash,
-		       ts_rank_cd(to_tsvector('english', content),
-		                  plainto_tsquery('english', $2)) AS score
-		FROM paper_chunks
-		WHERE paper_id = $1
-		  AND to_tsvector('english', content) @@ plainto_tsquery('english', $2)
-		ORDER BY score DESC
-		LIMIT $3`, paperID, query, k)
-	if ferr != nil {
-		return nil, nil
-	}
-	return scanRetrieved(fallbackRows)
+	return scanRetrieved(rows)
 }
 
 // ListLeadingChunks returns the first k chunks of a paper in sequence order for fallback context.
