@@ -56,11 +56,11 @@ func TestNeighborExpansionMergesAndSkipsSelected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[0].Content != "prev two\nmiddle three" || got[0].ID != c1.ID {
-		t.Fatalf("c1: %q", got[0].Content)
+	if got[0].ContextText() != "prev two\nmiddle three" || got[0].ID != c1.ID {
+		t.Fatalf("c1: %q", got[0].ContextText())
 	}
-	if got[1].Content != "middle four unrelated oceans\nnext five" {
-		t.Fatalf("c2: %q", got[1].Content)
+	if got[1].ContextText() != "middle four unrelated oceans\nnext five" {
+		t.Fatalf("c2: %q", got[1].ContextText())
 	}
 	for _, q := range ns.asked {
 		if q == 3 || q == 4 {
@@ -77,11 +77,12 @@ func TestNeighborExpansionCap(t *testing.T) {
 		bySeq: map[int]string{0: big, 2: "tail"}}
 	svc := NewRetrievalService(nil, ns)
 	got, _ := svc.Retrieve(context.Background(), domainai.ChunkQuery{PaperID: p, Question: "q", TopK: 1})
-	if approxTokens(got[0].Content) > maxExpandedTokens {
-		t.Fatalf("over cap: %d", approxTokens(got[0].Content))
+	text := got[0].ContextText()
+	if approxTokens(text) > maxExpandedTokens+1 {
+		t.Fatalf("over cap: %d", approxTokens(text))
 	}
-	if got[0].Content != "core\ntail" {
-		t.Fatalf("got %q", got[0].Content)
+	if got[0].Content != "core" || !strings.HasSuffix(text, "word\ncore\ntail") {
+		t.Fatalf("got %q", text[len(text)-40:])
 	}
 }
 

@@ -177,36 +177,39 @@ func (s *RetrievalService) expandNeighbors(ctx context.Context, sel []domainai.R
 	}
 	out := make([]domainai.RetrievedChunk, len(sel))
 	for i, c := range sel {
-		var before, after []string
-		for d := s.NeighborWindow; d >= 1; d-- {
-			if t, ok := fetched[key{c.PaperID, c.Seq - d}]; ok {
-				before = append(before, t)
-			}
-		}
-		for d := 1; d <= s.NeighborWindow; d++ {
-			if t, ok := fetched[key{c.PaperID, c.Seq + d}]; ok {
-				after = append(after, t)
-			}
-		}
-		parts := append(append(before, c.Content), after...)
-		merged := strings.Join(parts, "\n")
-		if approxTokens(merged) > maxExpandedTokens {
-			merged = c.Content
-			for _, t := range before {
-				if cand := t + "\n" + merged; approxTokens(cand) <= maxExpandedTokens {
-					merged = cand
-				}
-			}
-			for _, t := range after {
-				if cand := merged + "\n" + t; approxTokens(cand) <= maxExpandedTokens {
-					merged = cand
-				}
-			}
-		}
-		c.Content = merged
+		c.Before, c.After = neighborContext(c.Content, func(d int) string {
+			return fetched[key{c.PaperID, c.Seq + d}]
+		}, s.NeighborWindow)
 		out[i] = c
 	}
 	return out
+}
+
+// neighborContext collects text around a match. The match itself is never
+// trimmed; neighbors share whatever budget it leaves, nearest text first.
+func neighborContext(match string, at func(offset int) string, window int) (string, string) {
+	budget := maxExpandedTokens*int(tokensPerChar) - len(match)
+	if budget <= 0 {
+		return "", ""
+	}
+	before, after := "", ""
+	for d := window; d >= 1; d-- {
+		before = joinOverlapping(before, at(-d))
+	}
+	for d := 1; d <= window; d++ {
+		after = joinOverlapping(after, at(d))
+	}
+	before = strings.TrimSpace(before[:len(before)-overlapLen(before, match)])
+	after = strings.TrimSpace(after[overlapLen(match, after):])
+
+	half := budget / 2
+	beforeMax, afterMax := half, half
+	if len(before) < half {
+		afterMax = budget - len(before)
+	} else if len(after) < half {
+		beforeMax = budget - len(after)
+	}
+	return tailText(before, beforeMax), headText(after, afterMax)
 }
 
 func joinOverlapping(a, b string) string {
