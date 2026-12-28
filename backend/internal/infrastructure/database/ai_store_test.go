@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -86,4 +87,25 @@ func TestAIStore_SearchKeywordMatchesNaturalQuestions(t *testing.T) {
 		require.NoError(t, err, q)
 		assert.Empty(t, got, q)
 	}
+}
+
+func TestAIStore_ListMessagesReturnsNewestInOrder(t *testing.T) {
+	pool := testPool(t)
+	store := database.NewAIStore(pool)
+	ctx := context.Background()
+	sess, err := store.CreateSession(ctx, domainai.NewSessionInput{PaperID: insertPaper(t, pool)})
+	require.NoError(t, err)
+	for i := range 6 {
+		_, err := store.AppendMessage(ctx, domainai.Message{
+			SessionID: sess.ID, Role: domainai.RoleUser, Content: fmt.Sprintf("m%d", i)})
+		require.NoError(t, err)
+		time.Sleep(time.Millisecond)
+	}
+	msgs, err := store.ListMessages(ctx, sess.ID, 3)
+	require.NoError(t, err)
+	var got []string
+	for _, m := range msgs {
+		got = append(got, m.Content)
+	}
+	assert.Equal(t, []string{"m3", "m4", "m5"}, got)
 }

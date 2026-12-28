@@ -358,7 +358,7 @@ func (s *AIStore) GetSession(ctx context.Context, id uuid.UUID) (ai.Session, err
 	return sess, nil
 }
 
-// ListMessages returns the session transcript oldest-first.
+// ListMessages returns the most recent messages of a session, oldest-first.
 func (s *AIStore) ListMessages(ctx context.Context, sessionID uuid.UUID, limit int) ([]ai.Message, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
@@ -366,7 +366,10 @@ func (s *AIStore) ListMessages(ctx context.Context, sessionID uuid.UUID, limit i
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, session_id, role::text, content, citations::text,
 		       COALESCE(model_id,''), COALESCE(token_usage::text,'{}'), created_at
-		FROM chat_messages WHERE session_id = $1 ORDER BY created_at LIMIT $2`,
+		FROM (
+			SELECT * FROM chat_messages WHERE session_id = $1
+			ORDER BY created_at DESC LIMIT $2
+		) recent ORDER BY created_at`,
 		sessionID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list messages: %w", err)
