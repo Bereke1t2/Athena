@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -441,6 +442,10 @@ func (s *Service) historyWindow(ctx context.Context, sessionID uuid.UUID) []doma
 	return turns
 }
 
+// maxExcerptChars only guards against runaway chunks; retrieval already
+// bounds each excerpt to its expanded token budget.
+const maxExcerptChars = 8000
+
 func (s *Service) buildContext(d research.PaperDetail, chunks []domainai.RetrievedChunk) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "PAPER: %s\n", d.Summary.Title)
@@ -455,7 +460,7 @@ func (s *Service) buildContext(d research.PaperDetail, chunks []domainai.Retriev
 	}
 	for i, c := range chunks {
 		label := firstNonEmpty(c.SectionPath, c.Heading, "body")
-		fmt.Fprintf(&b, "\n[chunk %d] (%s)\n%s\n", i+1, label, truncate(c.Content, 4000))
+		fmt.Fprintf(&b, "\n[chunk %d] (%s)\n%s\n", i+1, label, truncate(c.ContextText(), maxExcerptChars))
 	}
 	return b.String()
 }
@@ -653,6 +658,9 @@ func firstSentence(s string) string {
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
 	return s[:n] + "…"
 }

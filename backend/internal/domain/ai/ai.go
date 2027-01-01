@@ -154,10 +154,25 @@ type Chunk struct {
 	ContentHash string
 }
 
-// RetrievedChunk pairs a chunk with its fused retrieval score.
+// RetrievedChunk pairs a chunk with its fused retrieval score. Content is
+// always the matched text; Before and After hold optional neighbor context.
 type RetrievedChunk struct {
 	Chunk
-	Score float64
+	Score  float64
+	Before string
+	After  string
+}
+
+// ContextText joins the match with its neighbor context in reading order.
+func (c RetrievedChunk) ContextText() string {
+	text := c.Content
+	if c.Before != "" {
+		text = c.Before + "\n" + text
+	}
+	if c.After != "" {
+		text += "\n" + c.After
+	}
+	return text
 }
 
 // ChunkQuery retrieves top-k chunks for one paper (chat scope) or globally

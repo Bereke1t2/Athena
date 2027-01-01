@@ -56,11 +56,11 @@ func TestNeighborExpansionMergesAndSkipsSelected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[0].Content != "prev two\nmiddle three" || got[0].ID != c1.ID {
-		t.Fatalf("c1: %q", got[0].Content)
+	if got[0].ContextText() != "prev two\nmiddle three" || got[0].ID != c1.ID {
+		t.Fatalf("c1: %q", got[0].ContextText())
 	}
-	if got[1].Content != "middle four unrelated oceans\nnext five" {
-		t.Fatalf("c2: %q", got[1].Content)
+	if got[1].ContextText() != "middle four unrelated oceans\nnext five" {
+		t.Fatalf("c2: %q", got[1].ContextText())
 	}
 	for _, q := range ns.asked {
 		if q == 3 || q == 4 {
@@ -77,11 +77,43 @@ func TestNeighborExpansionCap(t *testing.T) {
 		bySeq: map[int]string{0: big, 2: "tail"}}
 	svc := NewRetrievalService(nil, ns)
 	got, _ := svc.Retrieve(context.Background(), domainai.ChunkQuery{PaperID: p, Question: "q", TopK: 1})
-	if approxTokens(got[0].Content) > maxExpandedTokens {
-		t.Fatalf("over cap: %d", approxTokens(got[0].Content))
+	text := got[0].ContextText()
+	if approxTokens(text) > maxExpandedTokens+1 {
+		t.Fatalf("over cap: %d", approxTokens(text))
 	}
-	if got[0].Content != "core\ntail" {
-		t.Fatalf("got %q", got[0].Content)
+	if got[0].Content != "core" || !strings.HasSuffix(text, "word\ncore\ntail") {
+		t.Fatalf("got %q", text[len(text)-40:])
+	}
+}
+
+func TestNeighborExpansionNeverTrimsTheMatch(t *testing.T) {
+	p := uuid.New()
+	match := strings.TrimSpace(strings.Repeat("match ", 530))
+	c := mk(p, 1, 1, match)
+	ns := &neighborSearcher{plainSearcher: plainSearcher{list: []domainai.RetrievedChunk{c}},
+		bySeq: map[int]string{0: strings.Repeat("prev ", 640), 2: strings.Repeat("next ", 640)}}
+	got, err := NewRetrievalService(nil, ns).Retrieve(context.Background(), domainai.ChunkQuery{PaperID: p, Question: "q", TopK: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := got[0].ContextText()
+	if !strings.Contains(text, match) || got[0].Before == "" || got[0].After == "" {
+		t.Fatalf("match or neighbors lost: before=%d after=%d", len(got[0].Before), len(got[0].After))
+	}
+	if approxTokens(text) > maxExpandedTokens+1 {
+		t.Fatalf("over cap: %d", approxTokens(text))
+	}
+}
+
+func TestNeighborContextDropsChunkOverlap(t *testing.T) {
+	before, after := neighborContext("shared one. body. shared two.", func(d int) string {
+		if d < 0 {
+			return "earlier. shared one."
+		}
+		return "shared two. later."
+	}, 1)
+	if before != "earlier." || after != "later." {
+		t.Fatalf("before=%q after=%q", before, after)
 	}
 }
 

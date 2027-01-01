@@ -297,6 +297,22 @@ func TestCitationsForExtractsQuotes(t *testing.T) {
 	}
 }
 
+func TestExpandedChunkKeepsMatchInPromptAndQuote(t *testing.T) {
+	match := "The matched passage explains the result. " + strings.Repeat("detail ", 440) + "MATCHEND"
+	chunks := []domainai.RetrievedChunk{{
+		Chunk:  domainai.Chunk{ID: uuid.New(), Seq: 1, Content: match},
+		Before: strings.Repeat("previous chunk sentence here. ", 50),
+		After:  strings.Repeat("next chunk sentence here. ", 50),
+	}}
+	svc := &Service{}
+	if prompt := svc.buildContext(research.PaperDetail{}, chunks); !strings.Contains(prompt, match) {
+		t.Fatal("prompt lost part of the matched chunk")
+	}
+	if q := citationsFor([]int{1}, chunks)[0].Quote; q != "The matched passage explains the result." {
+		t.Fatalf("quote must come from the match, got %q", q)
+	}
+}
+
 func TestAskHandlesGreetingsWarmly(t *testing.T) {
 	greetingPhrases := []string{
 		"hello",
